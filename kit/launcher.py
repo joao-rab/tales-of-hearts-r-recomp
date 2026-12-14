@@ -41,7 +41,7 @@ def fingerprint(game):
 def revision():
     h = hashlib.sha256(PROGRAM.encode())
     for p in sorted(KIT.rglob("*")):
-        if p.is_file() and p.suffix in (".py", ".txt", ".c", ".cpp", ".h", ".toml") and "setup" not in p.parts:
+        if p.is_file() and p.suffix in (".py", ".txt", ".c", ".cpp", ".h", ".toml") and "setup" not in p.relative_to(KIT).parts:
             h.update(p.relative_to(KIT).as_posix().encode())
             h.update(p.read_bytes())
     return h.hexdigest()
@@ -56,7 +56,7 @@ def build(a, game, stage):
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, encoding="utf-8", errors="replace") as proc:
         for line in proc.stdout:
-            if "eboot.bin:" in line and "klicensee" in line or "wrong klicensee" in line:
+            if ("eboot.bin:" in line and "klicensee" in line) or "wrong klicensee" in line:
                 failed_input = ("license", "Select the matching work.bin or .rif, or use a decrypted dump.")
             if line.startswith("[") and line[2:5] == "/7]" and line[1].isdigit():
                 print(f"progress {int(line[1])/8:.3f} {line[5:].strip()}", flush=True)
@@ -120,9 +120,9 @@ def prepare(a, data):
         shutil.copytree(game, stage / "source", copy_function=shutil.copy2)
     for name in ("fs/savedata0", "textures/import/" + TITLE, "textures/export", "logs"):
         (dest / name).mkdir(parents=True, exist_ok=True)
-    for p in stage.iterdir():
-        if p.is_file() and p.suffix in ("", ".exe", ".dll", ".img", ".0"):
-            p.replace(dest / p.name)
+    for name in [*FILES, "libSDL3.so.0"]:
+        if "/" not in name and (stage / name).is_file():
+            (stage / name).replace(dest / name)
     for name in ["fs/app0"] + (["source"] if a.game else []):
         if (dest / name).exists():
             shutil.rmtree(dest / name)

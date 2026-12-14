@@ -71,10 +71,21 @@
       ]
     },
     {
-      "id": "fsr", "label": "FSR (experimental)", "defaults": {"fsr": "0"},
+      "id": "fsr", "label": "Anti-aliasing", "defaults": {"fsr": "0", "post_aa": "1"},
       "choices": [
-        {"label": "Off", "set": {"fsr": "0"}},
-        {"label": "On", "set": {"fsr": "1"}}
+        {"label": "Off", "set": {"fsr": "0", "post_aa": "0"}},
+        {"label": "FXAA", "set": {"fsr": "0", "post_aa": "1"}},
+        {"label": "FSR 3.1 (experimental)", "set": {"fsr": "1", "post_aa": "0"}}
+      ]
+    },
+    {
+      "id": "upscaling", "label": "FSR upscaling", "when": {"fsr": "1"},
+      "help": "Requires at least 2x internal resolution.",
+      "defaults": {"fsr_upscale": "0"},
+      "choices": [
+        {"label": "Off", "set": {"fsr_upscale": "0"}},
+        {"label": "Quality", "set": {"fsr_upscale": "1"}},
+        {"label": "Performance", "set": {"fsr_upscale": "2"}}
       ]
     },
     {
