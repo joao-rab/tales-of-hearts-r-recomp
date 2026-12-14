@@ -1,5 +1,7 @@
 # Tales of Hearts R · Project Nativ Kit
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > **AI disclosure** — This kit was developed with the help of artificial intelligence (AI).
 
 Build a native PC version of *Tales of Hearts R* from your own PS Vita copy using [Project Nativ](https://github.com/TheLostPantheon/nativ). This kit targets **US version 1.00 (`PCSE00429`)** and applies the 60 FPS patch automatically for exploration and battles. Some menus and movies keep their original timing.
@@ -7,6 +9,14 @@ Build a native PC version of *Tales of Hearts R* from your own PS Vita copy usin
 [Windows setup](#windows-setup) · [Translations](#translations) · [Linux guide](LINUX.md) · [Controls](#controls-and-textures) · [Credits](#credits)
 
 ![Windows setup for Tales of Hearts R with file selectors, a language menu and a build log](docs/images/setup.png)
+
+## RecompLauncher
+
+Extract the Windows x64 ZIP or Linux x64 tarball. In RecompLauncher, enable Developer tools, choose **Add a build** and select the folder containing `recomplauncher.json`. Use Easy Setup to select your US 1.00 game folder, a trusted Project Nativ v0.1.6 installation and your Vita firmware. For encrypted copies, select the matching `work.bin` (usually in `sce_sys/package`) or `.rif`. Fully decrypted game folders can skip this. Extract VPKs first.
+
+Choose **Play** after the build. The launcher uses the same program for preparation and play. The Windows program still opens the original setup window when run manually. For Linux, install the [dependencies](LINUX.md) first, including Nativ's Python requirements. Easy Setup never downloads them.
+
+The launcher keeps a private copy of the input folder for updates, so allow extra disk space equal to your dump size. Keep Project Nativ, firmware and any required license available for rebuilds. Inside `recompdata/game/` you will find `fs/savedata0/`, `settings.ini`, `logs/` and `textures/import/PCSE00429/`. **Open Mods Folder** opens the texture import directory. Keep `recompdata` private. Standalone installs keep their original paths.
 
 ## Requirements
 
@@ -23,8 +33,8 @@ Build a native PC version of *Tales of Hearts R* from your own PS Vita copy usin
 
 ## Windows setup
 
-1. Download the **windows-x64** ZIP from this project's Releases page. Extract the entire archive and keep `TalesOfHeartsR-Setup.exe` beside the `kit` folder. If you downloaded source code, [build the setup window first](#building-the-windows-setup-from-source).
-2. Open **`TalesOfHeartsR-Setup.exe`**. Use the top-right menu to choose English, Brazilian Portuguese, Spanish, French, German, Italian or Japanese. This changes the installer language only.
+1. Download the **windows-x64** ZIP from this project's Releases page. Extract the entire archive and keep `TalesOfHeartsR.exe` beside the `kit` folder. If you downloaded source code, [build the setup window first](#building-the-windows-setup-from-source).
+2. Open **`TalesOfHeartsR.exe`**. Use the top-right menu to choose English, Brazilian Portuguese, Spanish, French, German, Italian or Japanese. This changes the installer language only.
 3. Check the five fields below. Use **Browse** to change a path.
 4. Click **Install**. The seven segments track progress and **Build log** shows the output. When setup finishes, click **Play**. You can launch `TalesOfHeartsR.exe` directly from the install folder afterward.
 
@@ -93,7 +103,7 @@ Use PowerShell in the repository root with the Windows distribution of Project N
 .\Build-Setup.ps1 -Nativ 'C:\Tools\ProjectNativ'
 ```
 
-This creates `TalesOfHeartsR-Setup.exe` in the repository root. The Windows source archive includes the Win32 source files and resources in `kit/setup/`.
+This creates `TalesOfHeartsR-Setup.exe` in the repository root. Run it directly for standalone setup. The Windows release packages it as `TalesOfHeartsR.exe`. The Windows source archive includes the Win32 source files and resources in `kit/setup/`.
 
 <details>
 <summary>Build and compatibility notes</summary>
@@ -114,6 +124,10 @@ The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es
 | `pipeline/packs.py` | SAS/PGF modules |
 
 </details>
+
+## Packaging a release
+
+From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
 
 ## Credits
 

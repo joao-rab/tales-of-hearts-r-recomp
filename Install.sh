@@ -6,6 +6,28 @@ root="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 parent="$(dirname -- "$root")"
 name='TalesOfHeartsR'
 title='PCSE00429'
+case "${1:-}" in
+    --play)
+        cd -- "${RECOMPLAUNCHER_DATA:?}/game" || exit 72
+        [[ -x "./$name" ]] || exit 72
+        shift
+        exec "./$name" "$@";;
+    --prepare)
+        : "${RECOMPLAUNCHER_DATA:?}"
+        unset PYTHONHOME PYTHONPATH
+        nativ=''
+        for arg in "$@"; do
+            if [[ "$arg" == --nativ=* ]]; then nativ="${arg#*=}"; fi
+        done
+        [[ -f "$nativ/pipeline/vitarecomp.py" ]] || { echo 'wrong-input nativ Select Project Nativ v0.1.6.'; exit 2; }
+        for py in "$nativ/.venv/bin/python" "$nativ/python/bin/python3" "$nativ/python/bin/python" python3; do
+            if "$py" -B -c 'import capstone,Crypto,tomllib,sys; assert sys.version_info >= (3,11)' 2>/dev/null; then
+                exec "$py" -B -u -X utf8 "$root/kit/launcher.py" "$@"
+            fi
+        done
+        echo 'Install Python 3.11+ with the Nativ dependencies. See LINUX.md.'
+        exit 2;;
+esac
 usage() {
     cat <<EOF
 $name | Linux x86-64 | 60 FPS
