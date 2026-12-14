@@ -308,8 +308,20 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 	return DefWindowProcW(h, msg, wp, lp);
 }
 
+#include "launcher.h"
+
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmdline, int show) {
-	(void)prev; (void)cmdline;
+	(void)prev;
+	int argc = 0;
+	wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+	if (argv && argc > 1 && (!wcscmp(argv[1], L"--prepare") || !wcscmp(argv[1], L"--play"))) {
+		wchar_t root[MAX_PATH];
+		DWORD len = GetModuleFileNameW(NULL, root, MAX_PATH);
+		if (!len || len >= MAX_PATH) return launcher_error("Choose a shorter installation path.\n", 2);
+		*wcsrchr(root, L'\\') = 0;
+		return launcher_run(root, cmdline, argc, argv);
+	}
+	if (argv) LocalFree(argv);
 	hinst = hi;
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
