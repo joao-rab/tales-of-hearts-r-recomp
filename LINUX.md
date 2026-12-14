@@ -1,0 +1,62 @@
+# TalesOfHeartsR on Linux x86-64
+
+Experimental, source only. The installer compiles the native game locally. The Linux entry point is a Bash script. The graphical setup targets Windows. The native Linux build and gameplay still need testing on a Linux host.
+
+## Quick start
+
+Extract the kit to a writable folder. Open a terminal there and run the following command.
+
+```bash
+bash Install.sh
+```
+
+Enter paths as plain text, without shell quotes. Press Enter for a displayed default. Select the matching licence yourself. Use a new Linux destination on a filesystem with executable permissions and symlink support. Do not point it at a Windows install.
+
+For terminal automation, adjust the paths below. The script also accepts paths containing spaces.
+
+```bash
+bash Install.sh --nativ "$HOME/Games/ProjectNativ" \
+  --game "$HOME/Games/PCSE00429" \
+  --license "$HOME/Games/work.bin" \
+  --pup "$HOME/Games/PSVUPDAT.PUP" \
+  --dest "$HOME/Games/TalesOfHeartsR-Linux" --keep
+```
+
+After a successful build, launch the local program.
+
+```bash
+"$HOME/Games/TalesOfHeartsR-Linux/TalesOfHeartsR"
+```
+
+## Prerequisites
+
+- Linux x86-64 with glibc, Bash, normal GNU utilities and Vulkan graphics. Use your own PCSE00429 version 1.00, matching work.bin or .rif, and Vita firmware 3.74. Omit the licence only for a decrypted source.
+- [Project Nativ](https://github.com/TheLostPantheon/nativ) v0.1.6 with its Python sources, runtime, third-party sources, assets, version.txt and requirements.txt. Use a Linux installation or complete matching source checkout.
+- Python 3.11+ with Capstone and PyCryptodome. If no suitable Python environment is available, install Python 3.11 or later with venv and pip. The script can then create a user-local venv and download Nativ's pinned requirements. No sudo is used.
+- Use Nativ's Linux toolchain in its toolchain folder, or set ATIV_LINUX_TOOLCHAIN to an existing Linux toolchain. Alternatively, provide C and C++ compilers, pkg-config and development packages for SDL3, zlib, libavcodec and libavutil. System libraries must also be present at runtime.
+- Allow space for the game, build and compiler cache. On memory-constrained systems use `JOBS=2 bash Install.sh`.
+
+Check dependencies without importing or starting a game.
+
+```bash
+bash Install.sh --nativ "$HOME/Games/ProjectNativ" --check
+```
+
+If the toolchain is missing, a full Nativ checkout includes runtime/platform/linux/setup-toolchain.sh. To explicitly run that script, use the following command. This downloads and builds the upstream pinned toolchain. It needs an internet connection, curl, tar, xz, gzip, make, CMake, standard build utilities and a writable cache. Install the build headers for SDL backends (X11, Wayland, xkbcommon, PipeWire, PulseAudio, ALSA, libdecor, dbus and udev) and wayland-scanner as described in the upstream script. Use a cache path without spaces.
+
+```bash
+bash Install.sh --nativ "$HOME/Games/ProjectNativ" --check --bootstrap
+```
+
+Run the normal install command afterward. You can also add `--bootstrap` directly to a noninteractive install. Cache location defaults to ~/.cache/tales-nativ/0.1.6. The installer never updates the OS or WSL.
+
+## Build and diagnostics
+
+The seven stages check inputs, copy Nativ and the overrides into a private workspace, import firmware, import and recompile modules, prepare the 60 FPS patch, link the Linux host, then install the executable and images. The kit checks the ELF architecture. A patch mismatch stops installation. Menu and movie timing may differ from the gameplay target.
+
+- Installer output goes to `logs/install-linux-*.log` in the kit. Inspect the first error before sharing a redacted log.
+- Game logs are under `logs/` in the destination. F1 opens the overlay and F2 cycles performance metrics. Linux CPU and RAM use procfs. GPU and VRAM readings are unavailable with this backend.
+- Keep the entire destination together. With `--keep`, fs/app0 links into _build. Removing that folder will break the install. Without it, a successful build moves app0 into place and removes temporary build files.
+- Back up fs/savedata0 and settings.ini before rebuilding. Reuse a destination only with the exact same source, firmware and toolchain. Use a fresh destination for a different translation or source dump.
+- Publish only the kit source. Keep local game executables, firmware, licences, saved data and generated code private.
+

@@ -1,0 +1,133 @@
+# Tales of Hearts R · Project Nativ Kit
+
+> **AI disclosure** — This kit was developed with the help of artificial intelligence (AI).
+
+Build a native PC version of *Tales of Hearts R* from your own PS Vita copy using [Project Nativ](https://github.com/TheLostPantheon/nativ). This kit targets **US version 1.00 (`PCSE00429`)** and applies the 60 FPS patch automatically for exploration and battles. Some menus and movies keep their original timing.
+
+[Windows setup](#windows-setup) · [Translations](#translations) · [Linux guide](LINUX.md) · [Controls](#controls-and-textures) · [Credits](#credits)
+
+![Windows setup for Tales of Hearts R with file selectors, a language menu and a build log](docs/images/setup.png)
+
+## Requirements
+
+| Item | What you need |
+| --- | --- |
+| Windows | Windows 10 or 11 x64 and a Vulkan-capable GPU with current drivers |
+| Project Nativ | The complete **v0.1.6 Windows package** from [Project Nativ releases](https://github.com/TheLostPantheon/nativ/releases). Extract it before starting. |
+| Game | Your own `PCSE00429` folder with `eboot.bin`, `sce_sys` and the game data |
+| License | The matching `work.bin` or `.rif` for your game. A fully decrypted copy may not need a license file. |
+| Firmware | Your PS Vita firmware 3.74 update file (`.PUP`) |
+| Build resources | 16 GB of RAM recommended. Allow at least 8 GB of free space for the build, plus space for your source files and tools. |
+
+**Windows users do not need to install Python or a compiler separately.** The complete Windows distribution of Project Nativ includes Python, the required Python packages and LLVM-MinGW. Keep its `python` and `toolchain` folders intact. You do not need Vita3K to run the game.
+
+## Windows setup
+
+1. Download the **windows-x64** ZIP from this project's Releases page. Extract the entire archive and keep `TalesOfHeartsR-Setup.exe` beside the `kit` folder. If you downloaded source code, [build the setup window first](#building-the-windows-setup-from-source).
+2. Open **`TalesOfHeartsR-Setup.exe`**. Use the top-right menu to choose English, Brazilian Portuguese, Spanish, French, German, Italian or Japanese. This changes the installer language only.
+3. Check the five fields below. Use **Browse** to change a path.
+4. Click **Install**. The seven segments track progress and **Build log** shows the output. When setup finishes, click **Play**. You can launch `TalesOfHeartsR.exe` directly from the install folder afterward.
+
+| Setup field | What to select |
+| --- | --- |
+| **Project Nativ** | The folder containing `Project Nativ.exe` |
+| **Game folder** | The `PCSE00429` folder itself |
+| **License** | Your matching `work.bin` or `.rif` file |
+| **Firmware** | The Vita update file, usually named `PSP2UPDAT.PUP` or `PSVUPDAT.PUP` |
+| **Install folder** | A separate, writable folder for the finished game. Start with an empty folder. |
+
+**Where is `work.bin`?** It is usually inside the game folder under `sce_sys\package`. For this title, look for the following path.
+
+```text
+PCSE00429\sce_sys\package\work.bin
+```
+
+Setup may fill in a nearby license automatically. Check that it belongs to `PCSE00429`, especially if you keep multiple games in the same directory.
+
+**Keep build files for faster rebuilds** retains `_build` and links `fs\app0` to its game data. If you enable this option, keep `_build` in place. Otherwise, setup moves the data into the install folder and removes the temporary build after success. Back up your saves before reinstalling.
+
+## Translations
+
+**Data-only fan translations may be compatible** with the US 1.00 release. The kit checks the decrypted executable against the original US build before applying the 60 FPS patch. A translation that changes that executable will fail the check. No specific Hearts R translation has been verified with this kit.
+
+The translation is optional and must be obtained separately. Follow the translation project's instructions for your exact game region and version. When switching between an original and translated copy, use a **fresh install folder** to avoid reusing cached game files.
+
+## Linux x86-64 (experimental)
+
+Extract the Linux source archive, open a terminal in the folder containing `Install.sh` and run the interactive installer.
+
+```bash
+bash Install.sh
+```
+
+Linux requires Bash, Python 3.11 or newer, Project Nativ v0.1.6 and a Linux build toolchain. The script can use Nativ's Python environment or install its Python dependencies in a private virtual environment using `venv` and `pip`. It supports Nativ's Linux toolchain or a system compiler with SDL3, FFmpeg and zlib development files.
+
+See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended builds. Native Linux compilation and gameplay still need testing.
+
+## Controls and textures
+
+| Key | Action |
+| --- | --- |
+| **F1** | Open the in-game menu for display, performance and controls |
+| **F2** | Cycle between hidden, FPS only and full statistics |
+| **F3** | Change internal resolution |
+| **F4** | Toggle FSR when experimental FSR 3.1 is selected |
+| **F9** | Reload custom textures |
+
+To use a Vita3K-compatible texture pack, place the textures in `textures/import/PCSE00429/` inside the install folder. Open **F1 → Display → Custom textures** and enable it. Use **Export textures** to save dumps to `textures/export/PCSE00429/`.
+
+The bottom face button confirms on a controller. This kit includes fixes for crashes during battles and area transitions, missing tree textures, controller detection and save slots incorrectly shown as corrupted.
+
+## Saves and troubleshooting
+
+- **Saves** are in `fs/savedata0/`. Back up the entire directory, including hidden slot files. The game writes preferences to `settings.ini`.
+- **Setup errors** appear in the build log. Click **Copy** before closing the window. On Windows, keep a copy of the on-screen output for troubleshooting. On Linux, look in `logs/install-linux-*.log` inside the kit.
+- **Game errors** are recorded in `logs/session.log` and `logs/session.prev.log` inside the install folder. Check `gaps.json` for missing imports. Remove personal paths before posting diagnostic excerpts.
+- **Patch validation errors** usually indicate a different region, version or modified executable. Verify the source files and keep the supplied patch byte-for-byte intact.
+
+## Building the Windows setup from source
+
+Use PowerShell in the repository root with the Windows distribution of Project Nativ v0.1.6. Replace the example path with your own.
+
+```powershell
+.\Build-Setup.ps1 -Nativ 'C:\Tools\ProjectNativ'
+```
+
+This creates `TalesOfHeartsR-Setup.exe` in the repository root. The Windows source archive includes the Win32 source files and resources in `kit/setup/`.
+
+<details>
+<summary>Build and compatibility notes</summary>
+
+The installer copies Nativ's tools into a private workspace and applies [the kit overrides](kit/overrides/). The original Project Nativ installation stays unchanged. The final program loads `game60.img` and its module images from its own directory.
+
+The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es4`, `libgpu_es4`, `libfios2`, `libsas` and `libpgf` modules. The supported decrypted ELF SHA-256 is `5c7a0c8148aa504aa31d19114c85a75edc79bd51f2e99b08e8c3176ab3d1f36b`.
+
+| File | Change |
+|---|---|
+| `gfx_gpu.c` | Render targets the CPU had overwritten are no longer copied back over game memory (the crash at `0x81019f7c` and the black trees); FSR and custom-texture hooks |
+| `texrepl.c` | Vita3K-compatible texture dump and load (xxHash3) |
+| `overlay.cpp`, `window.c` | Menu scaling, window size, keys, gamepad events forwarded to the menu |
+| `metrics.c`, `hwstats.c` | The stats overlay (AMD ADL, NVIDIA NVML or Windows counters) |
+| `main.c` | Built-in play settings and arguments; the stop trace |
+| `apputil.c` | The save-slot status fix |
+| `libc.c` | `sceClibStrlcpy` |
+| `pipeline/packs.py` | SAS/PGF modules |
+
+</details>
+
+## Credits
+
+| Project | Contribution |
+| --- | --- |
+| [Guido Cella · tales-patches](https://github.com/guidocella/tales-patches) | 60 FPS patch for exploration and battles, including timing corrections |
+| [TheLostPantheon · Project Nativ](https://github.com/TheLostPantheon/nativ) | PS Vita static recompiler, runtime and build pipeline |
+| [Vita3K team · Vita3K](https://github.com/Vita3K/Vita3K) | Texture replacement format and the texture hashing code adapted in [texrepl.c](kit/overrides/runtime/gfx/texrepl.c) |
+| [Yann Collet · xxHash](https://github.com/Cyan4973/xxHash) | XXH3 texture hashing |
+| [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://libsdl.org/) | In-game overlay, window management and input through Project Nativ |
+
+## License
+
+The kit code and changes to Project Nativ are licensed under [GPL-2.0-or-later](LICENSE). See the bundled [xxHash license](kit/overrides/third_party/xxhash/LICENSE) and Project Nativ's `THIRD_PARTY.md` for third-party notices. The supplied patch retains its original authorship and terms.
+
+*Tales of Hearts R* belongs to Bandai Namco. Use your own legally obtained game and firmware. Keep the generated game folder, firmware, license files and saves private.
+

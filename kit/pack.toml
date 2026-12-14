@@ -1,0 +1,10 @@
+# TALES OF HEARTS R (PCSE00429): the kit's pack (setup_nativ.py copies it into the kit's library before the game is
+# added). The firmware's SAS (audio) and PGF (fonts) libraries are recompiled with the game: the host has no
+# implementation of either. No GENERATED line: Nativ keeps this file as it is.
+NAME = "TALES OF HEARTS R"
+TIER = "experimental"
+MODULES = "libc libgxm_es4 libgpu_es4 libfios2 libsas libpgf"
+
+[versions."1.00"]
+sha256 = "5c7a0c8148aa504aa31d19114c85a75edc79bd51f2e99b08e8c3176ab3d1f36b"
+status = "supported"
