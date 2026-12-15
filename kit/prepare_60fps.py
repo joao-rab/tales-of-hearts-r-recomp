@@ -27,11 +27,41 @@ def run(script, *args):
     subprocess.run([sys.executable, str(NATIV / "recompiler" / f"{script}.py"), *map(str, args)], check=True, cwd=RATE)
 
 
+def guard_clear_data():
+    """US 1.00 only. Skip unmapped records before changing any party member.
+
+    The type-2 path skips the signed lookup check at 81155ff0. A missing
+    mapping then hits BKPT at 81156068 followed by a permanent sleep loop.
+    Use the original next-record branch, without changing the save on disk.
+    """
+    label = b"L_81156006:"
+    matches = [p for p in RATE.glob("game60_part*.c") if label in p.read_bytes()]
+    if len(matches) != 1:
+        sys.exit("Unexpected clear-data function in generated code")
+    src = matches[0]
+    code = src.read_bytes()
+    if code.count(label) != 1 or b"L_811560c2:" not in code or b"UNIMPL(c, 0x81156068u)" not in code:
+        sys.exit("Unexpected clear-data loop in generated code")
+    guard = b"""
+    {
+        uint32_t id = (uint32_t)(int16_t)RD16(gr7 + gr9);
+        uint32_t index = id - RD16(gr6 + 20);
+        if (id == 0x3c1u && index == 0x51u && RD16(0x812943dau + 2u * index) == 0xffffu) {
+            fprintf(stderr, "    clear data: skipped unmapped record %#x at index %u\\n", id, gr8);
+            goto L_811560c2;
+        }
+    }
+"""
+    src.write_bytes(b"#include <stdio.h>\n" + code.replace(label, label + guard))
+
+
 def main():
     RATE.mkdir(parents=True, exist_ok=True)
-    outs = [RATE / "game60.img", RATE / "game60.c"]
-    if not sys.platform.startswith("linux") and all(o.exists() and o.stat().st_mtime > max(PATCH60.stat().st_mtime, ELF.stat().st_mtime) for o in outs):
+    stamp = RATE / ".clear-data-v1"
+    outs = [RATE / "game60.img", RATE / "game60.c", stamp]
+    if not sys.platform.startswith("linux") and all(o.exists() and o.stat().st_mtime > max(PATCH60.stat().st_mtime, ELF.stat().st_mtime, Path(__file__).stat().st_mtime) for o in outs):
         print("  60 FPS code up to date"); return
+    stamp.unlink(missing_ok=True)
     elf = bytearray(ELF.read_bytes())
     if hashlib.sha256(elf).hexdigest() != ELF_SHA256: sys.exit("this eboot.bin is not Tales of Hearts R US 1.00 (PCSE00429): the 60 FPS patch is for that version only")
     seg, off, addr, _, size = struct.unpack_from("<5I", elf, 52)
@@ -62,6 +92,8 @@ def main():
     print("  memory matches the original outside the patch", flush=True)
     run("mkimage", "patched.json", "game60.img", "patched.elf")
     run("recomp", "patched.json", "game60.c", "--split", "16")
+    guard_clear_data()
+    stamp.touch()
 
 
 if __name__ == "__main__":
