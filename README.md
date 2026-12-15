@@ -76,19 +76,31 @@ See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended b
 
 ## Controls and textures
 
+Open **Shortcuts** in the pause menu. Select a keyboard cell and press a key, or select a controller cell and press a button. For a two-button shortcut, hold the first button and press the second before releasing it. Both stick clicks (L3 + R3) and analog triggers (L2 + R2) work. Press Esc to cancel. Use **Clear binding** to remove a shortcut or **Reset shortcuts** to restore the defaults. Assigning an existing shortcut moves it to the new action. Guide remains available to open the menu.
+
+The game saves shortcuts in `settings.ini`. The table below shows the default keys.
+
 | Key | Action |
 | --- | --- |
 | **F1** | Open the in-game menu for display, performance and controls |
 | **F2** | Cycle between hidden, FPS only and full statistics |
 | **F3** | Change internal resolution |
 | **F4** | Toggle FSR when experimental FSR 3.1 is selected |
+| **F5** | Mark the session log |
+| **F7** | Toggle the camera lamp |
+| **F8** | Toggle raw mouse look |
 | **F9** | Reload custom textures |
+| **F12** | Capture a frame |
+| **R3** | Recenter the gyro |
+| **Back + Start** | Toggle the pause menu |
 
 To use a Vita3K-compatible texture pack, place the textures in `textures/import/PCSE00429/` inside the install folder. Open **F1 → Display → Custom textures** and enable it. Use **Export textures** to save dumps to `textures/export/PCSE00429/`.
 
 The bottom face button confirms on a controller. This kit includes fixes for crashes during battles and area transitions, missing tree textures, controller detection and save slots incorrectly shown as corrupted.
 
 ## Saves and troubleshooting
+
+Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
 
 - **Saves** are in `fs/savedata0/`. Back up the entire directory, including hidden slot files. The game writes preferences to `settings.ini`.
 - **Setup errors** appear in the build log. Click **Copy** before closing the window. On Windows, keep a copy of the on-screen output for troubleshooting. On Linux, look in `logs/install-linux-*.log` inside the kit.

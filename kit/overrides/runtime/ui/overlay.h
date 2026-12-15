@@ -26,6 +26,10 @@ void overlay_toast(const char *msg, double seconds);   /* (no title) */
  * question -- and the overlay is drawing it: window.c then routes the keyboard to the overlay instead of the
  * game, drops the mouse capture and lets go of what was held (the game is polling the dialog, not the pad) */
 int overlay_dialog_active(void);
+enum { HK_CONSUMED = -2, HK_NONE, HK_MENU, HK_STATS, HK_SCALE, HK_FSR, HK_MARK, HK_LAMP,
+       HK_MOUSE, HK_RELOAD, HK_CAPTURE, HK_GYRO, HK_COUNT };
+int overlay_shortcut(const SDL_Event *event);
+int overlay_shortcut_blocked(int input);
 
 /* once, after the SDL_GPUDevice (and, in windowed mode, the SDL_Window) exist. `window` is the real
  * window in interactive mode, or NULL for a headless one-shot render (RECOMP_OVERLAY_DUMP below) --
