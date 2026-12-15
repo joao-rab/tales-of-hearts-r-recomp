@@ -70,11 +70,15 @@ Extract the Linux source archive, open a terminal in the folder containing `Inst
 bash Install.sh
 ```
 
-Linux requires Bash, Python 3.11 or newer, Project Nativ v0.1.6 and a Linux build toolchain. The script can use Nativ's Python environment or install its Python dependencies in a private virtual environment using `venv` and `pip`. It supports Nativ's Linux toolchain or a system compiler with SDL3, FFmpeg and zlib development files.
+If you downloaded Project Nativ as an AppImage, [extract it first](LINUX.md#extracting-the-project-nativ-appimage) and select the extracted Project Nativ folder during setup. Linux requires Bash, Python 3.11 or newer, Project Nativ v0.1.6 and a Linux build toolchain. The script can use Nativ's Python environment or install its Python dependencies in a private virtual environment using `venv` and `pip`. It supports Nativ's Linux toolchain or a system compiler with SDL3, FFmpeg and zlib development files.
 
 See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended builds. Native Linux compilation and gameplay still need testing.
 
 ## Controls and textures
+
+Open **Shortcuts** in the pause menu. Select a keyboard cell and press a key, or select a controller cell and press a button. For a two-button shortcut, hold the first button and press the second before releasing it. Both stick clicks (L3 + R3) and analog triggers (L2 + R2) work. Press Esc to cancel. Use **Clear binding** to remove a shortcut or **Reset shortcuts** to restore the defaults. Assigning an existing shortcut moves it to the new action. Guide remains available to open the menu.
+
+The game saves shortcuts in `settings.ini`. The table below shows the default keys.
 
 | Key | Action |
 | --- | --- |
@@ -82,7 +86,13 @@ See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended b
 | **F2** | Cycle between hidden, FPS only and full statistics |
 | **F3** | Change internal resolution |
 | **F4** | Toggle FSR when experimental FSR 3.1 is selected |
+| **F5** | Mark the session log |
+| **F7** | Toggle the camera lamp |
+| **F8** | Toggle raw mouse look |
 | **F9** | Reload custom textures |
+| **F12** | Capture a frame |
+| **R3** | Recenter the gyro |
+| **Back + Start** | Toggle the pause menu |
 
 To use a Vita3K-compatible texture pack, place the textures in `textures/import/PCSE00429/` inside the install folder. Open **F1 → Display → Custom textures** and enable it. Use **Export textures** to save dumps to `textures/export/PCSE00429/`.
 
@@ -90,10 +100,18 @@ The bottom face button confirms on a controller. This kit includes fixes for cra
 
 ## Saves and troubleshooting
 
+Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
+
 - **Saves** are in `fs/savedata0/`. Back up the entire directory, including hidden slot files. The game writes preferences to `settings.ini`.
 - **Setup errors** appear in the build log. Click **Copy** before closing the window. On Windows, keep a copy of the on-screen output for troubleshooting. On Linux, look in `logs/install-linux-*.log` inside the kit.
 - **Game errors** are recorded in `logs/session.log` and `logs/session.prev.log` inside the install folder. Check `gaps.json` for missing imports. Remove personal paths before posting diagnostic excerpts.
 - **Patch validation errors** usually indicate a different region, version or modified executable. Verify the source files and keep the supplied patch byte-for-byte intact.
+
+### Importing a Vita3K save
+
+Close the game and back up `fs/savedata0/`, including its hidden files. For each slot you want to import, copy the matching `SlotParam_X.bin` and `TOH_DATA000X.bin` pair from your Vita3K save into `fs/savedata0/`. Name the copied slot metadata `.slotX` and keep the `TOH_DATA000X.bin` filename. Keep the slot number the same for both files.
+
+For the first visible slot (file index `0`), copy `SlotParam_0.bin` as `.slot0` and `TOH_DATA0000.bin` as `TOH_DATA0000.bin`. The leading dot can hide the metadata file in some file managers. For RecompLauncher installs, the destination is `recompdata/game/fs/savedata0/`. Check whether the destination already has a save in that slot before copying the pair. See [issue #2](https://github.com/joao-rab/tales-of-hearts-r-recomp/issues/2).
 
 ## Building the Windows setup from source
 
@@ -127,7 +145,7 @@ The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es
 
 ## Packaging a release
 
-From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
+Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
 
 ## Credits
 

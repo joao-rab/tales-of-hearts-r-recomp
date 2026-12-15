@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "hearts_version.h"
 #include "metrics.h"
 #include "platform.h"
 #ifdef __APPLE__
@@ -394,7 +395,7 @@ static void maybe_dump_osd(void) {
 #define TICK_US 500000ull
 #define REPORT_US 1000000ull
 static uint64_t last_tick_us, last_report_us;
-static char line_title[160];
+static char line_title[160] = HEARTS_RECOMP_NAME;
 static uint64_t last_title_emit_us;
 
 static void maybe_tick(uint64_t now) {
@@ -415,10 +416,7 @@ static void maybe_tick(uint64_t now) {
 	uint32_t am = audio_ms, ap = audio_ports, au = audio_underruns;
 
 	unsigned shown = metrics_frame_gen_shown();   /* frame generation: the frames shown beside the game's own */
-	char shown_s[24] = ""; if (shown) snprintf(shown_s, sizeof shown_s, " (frame gen %u)", shown);
-	snprintf(line_title, sizeof line_title,
-	        "vitarecomp - %.1f fps%s  frame %.1f/%.1f/%.1f ms  speed %.2fx  %s %u scn %u dr%s  cpu %.0f%%  win %.1f fps",
-	        fps, shown_s, avg_ms, max_ms, low1_ms, speed, backend, scenes, draws, (gpu && fd) ? " (sw fallback)" : "", cpu, wfps);
+	snprintf(line_title, sizeof line_title, HEARTS_RECOMP_NAME " - %.1f fps", fps);
 
 	/* the overlay's own lines, in its font's upper-case + digits + ". : / - %" charset only */
 	int l = 0;   /* (frame generation on: the first line, the one the FPS level shows, is the game's fps and the frames shown, the timings a line of their own) */

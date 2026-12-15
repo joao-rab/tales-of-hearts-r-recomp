@@ -4,7 +4,7 @@ Experimental, source only. The installer compiles the native game locally. The L
 
 ## Quick start
 
-Extract the kit to a writable folder. Open a terminal there and run the following command.
+If you downloaded Project Nativ as an AppImage, extract it first using the steps below. Then extract the Tales of Hearts R kit to a writable folder, open a terminal there and run the following command.
 
 ```bash
 bash Install.sh
@@ -27,6 +27,18 @@ After a successful build, launch the local program.
 ```bash
 "$HOME/Games/TalesOfHeartsR-Linux/TalesOfHeartsR"
 ```
+
+## Extracting the Project Nativ AppImage
+
+From the folder containing the [Project Nativ v0.1.6 AppImage](https://github.com/TheLostPantheon/nativ/releases/tag/v0.1.6), run these commands.
+
+```bash
+chmod +x ./ProjectNativ-v0.1.6-linux.AppImage
+./ProjectNativ-v0.1.6-linux.AppImage --appimage-extract
+find squashfs-root -path '*/pipeline/vitarecomp.py' -print
+```
+
+Use the directory that contains `pipeline/` and `version.txt` as the Project Nativ folder. For example, if the last command prints `squashfs-root/usr/pipeline/vitarecomp.py`, select the full path to `squashfs-root/usr` in the installer or pass it to `--nativ`. Use the same folder for **Project Nativ** in RecompLauncher Easy Setup.
 
 ## Prerequisites
 

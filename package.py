@@ -44,7 +44,9 @@ if not args.linux_only:
     win.update((n, b) for n, b in source.items() if n.startswith("kit/game/") or
                n in ("kit/install.py", "kit/build_host.py"))
     exe = Path("TalesOfHeartsR-Setup.exe")
-    if any(Path(n).stat().st_mtime > exe.stat().st_mtime for n in source if n.startswith("kit/setup/")):
+    setup_inputs = [Path(n) for n in source if n.startswith("kit/setup/")]
+    setup_inputs.append(Path("kit/overrides/runtime/core/hearts_version.h"))
+    if not exe.is_file() or any(path.stat().st_mtime > exe.stat().st_mtime for path in setup_inputs):
         raise SystemExit("Rebuild with Build-Setup.ps1 first.")
     win["TalesOfHeartsR.exe"] = exe.read_bytes()
     zip_files("windows-x64", win)
