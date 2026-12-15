@@ -81,10 +81,10 @@ static int active;
 static int self_paced; static uint64_t last_paced_us;   /* a present mode that doesn't wait for vsync: the present loop paces itself */
 static SDL_GPUPresentMode base_pm = SDL_GPU_PRESENTMODE_VSYNC;   /* the present mode chosen at start (frame generation asks for vsync while it is on) */
 static volatile int touch_down, touch_x, touch_y;   /* the mouse as the front touch panel (1920x1088) */
-/* Gamepad touch -- the agreed scheme (memory: input-touch-mapping-design): the triggers are L and R;
- * the bumpers are touch modifiers. A DS4/DualSense touchpad's fingers touch the front panel finger
- * for finger, or the rear one when RB is held as the finger lands (it stays on that panel until it
- * lifts). Holding LB (front) or RB (rear) on any pad turns the sticks into a cursor on that panel
+/* Gamepad touch: by default, the bumpers are L and R and the triggers are touch modifiers.
+ * A DS4/DualSense touchpad's fingers touch the front panel finger for finger, or the rear one when
+ * the rear modifier is held as the finger lands (it stays on that panel until it lifts). Holding
+ * a touch modifier (left for front, right for rear) turns the sticks into a cursor on that panel
  * (either one moves it) and Cross into the touch (hold to drag); the game sees both sticks centred meanwhile,
  * and a marker shows where the cursor is (overlay_marks). The right mouse button touches the rear
  * panel as the left one does the front. Panels: front 0..1919 x 0..1087, rear 0..1919 x 108..889
@@ -119,8 +119,8 @@ static int trig_touch[2];            /* this trigger pressed a cursor touch: no 
 static volatile int mouse_rear_down, mouse_rear_x, mouse_rear_y;
 static int lb_held, rb_held, ltrig_on, rtrig_on;   /* the pair that holds the touch cursor; the pair that is L and R (pad_second, pad_main) */
 static int ptrig[2];                                /* the physical triggers past their press point (hysteresis) */
-/* "shoulder_buttons" (shared): "triggers", the default: the triggers are the game's L and R and the bumpers the other pair
- * (the touch cursor; a PS TV's L2/R2); "bumpers": the other way round, as a PS TV's own pad has it. Read with the bindings
+/* "shoulder_buttons" (shared): "bumpers" maps L and R to the bumpers by default; "triggers" maps them to the triggers.
+ * The other pair controls the touch cursor or a PS TV's L2/R2. Read with the bindings
  * (kb_reload: at start and as the menu closes, when nothing is held) */
 static int shoulders_swapped;
 static volatile int pad_gyro;               /* the pad has a gyroscope and accelerometer streaming (motion.c) */
@@ -199,7 +199,7 @@ static void kb_reload(void) {   /* the bindings from settings (at start, and whe
 		SDL_Keycode k = SDL_GetKeyFromName(name);
 		kb_binds[i].kc = k != SDLK_UNKNOWN ? k : SDL_GetKeyFromName(kb_binds[i].def);
 	}
-	char sb[16]; shoulders_swapped = !strcmp(settings_str("shoulder_buttons", "triggers", sb, sizeof sb), "bumpers");
+	char sb[16]; shoulders_swapped = !strcmp(settings_str("shoulder_buttons", "bumpers", sb, sizeof sb), "bumpers");
 	char pb[32]; pb_resolve(&pbind, pb_get, pb, shoulders_swapped); pb_loaded = 1;
 }
 int window_kb_count(void) { return KB_N; }
@@ -989,7 +989,7 @@ static int pad_input_down(SDL_Gamepad *pad, int in) {   /* an input as held now 
 	if (in == PBI_LTRIG || in == PBI_RTRIG) return ptrig[in - PBI_LTRIG];
 	return pad && in >= 0 && SDL_GetGamepadButton(pad, (SDL_GamepadButton)in);
 }
-/* The two shoulder pairs, whichever physical pair each is ("shoulder_buttons": the triggers by default are pad_main).
+/* The two shoulder pairs ("shoulder_buttons": the bumpers are pad_main by default).
  * pad_main: the game's L and R; with the touch cursor up (the other pair held) a press is the cursor's touch, like
  * Cross (two cursors: both go down), and a press that touched sends no L/R until it is let go, whatever the other pair
  * does meanwhile. pad_second: held, the touch cursor (left: the front panel, right: the rear; right wins when both are
