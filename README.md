@@ -145,7 +145,7 @@ The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es
 
 ## Packaging a release
 
-From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
+Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
 
 ## Credits
 

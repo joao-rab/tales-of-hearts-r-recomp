@@ -51,7 +51,6 @@ static void refresh_status(void){
     InvalidateRect(hwnd,NULL,FALSE);
 }
 static void apply_texts(void){
-    SetWindowTextW(hwnd,T->title);
     for(int i=0;i<NF;i++){
         SetWindowTextW(h_label[i],T->label[i]);
         SetWindowTextW(h_browse[i],T->browse);
@@ -83,15 +82,15 @@ static void caption(HDC d,int x,int y,int w,int h,HFONT f,COLORREF ink,const wch
 static void paint(HDC d){
     RECT r;GetClientRect(hwnd,&r); FillRect(d,&r,surface);
     box(d,0,0,WIDE,84,0,NAVY,NAVY);
-    tri(d,422,84,512,0,605,0,RGB(35,49,77));
-    tri(d,474,84,601,0,540,84,RGB(45,61,91));
-    tri(d,428,84,531,0,538,0,BRIGHT);
+    tri(d,505,84,595,0,688,0,RGB(35,49,77));
+    tri(d,557,84,684,0,623,84,RGB(45,61,91));
+    tri(d,511,84,614,0,621,0,BRIGHT);
     // Faceted emblem
     tri(d,26,39,48,15,47,40,BRIGHT);
     tri(d,48,15,70,39,47,40,WHITE);
     tri(d,26,39,47,40,48,68,ACCENT);
     tri(d,47,40,70,39,48,68,BRIGHT);
-    caption(d,88,11,345,37,f_title,WHITE,GAME,0);
+    caption(d,88,11,475,37,f_title,WHITE,SETUP_TITLE,0);
     caption(d,90,48,360,21,f_small,RGB(193,209,230),L"Project Nativ " NATIV_VERSION L"     /     " TITLE_ID L"     /     " REGION L"     /     60 FPS",0);
     caption(d,560,24,120,34,f_ui,WHITE,T->language,DT_RIGHT);
     caption(d,28,98,420,28,bold,ACCENT,T->files,0);

@@ -92,6 +92,7 @@ int display_pstv_looked(void);   /* display.c: the game asked for a PS TV's pad 
 void window_pixel_size(uint32_t *w, uint32_t *h);
 void window_get_size(int *w, int *h); void window_set_size(int w, int h); void window_display_area(int *w, int *h);   /* the Display page's Window size */
 void texrepl_request_reload(void); void texrepl_counts(unsigned *available, unsigned *exported, unsigned *replaced); void texrepl_folders(char *i, char *e, size_t n);   /* local: texture packs (texrepl.c) */
+#include "hearts_version.h"
 #include "metrics.h"   /* (MetricsOsd: the HUD's numbers) */
 #include "hwstats.h"   /* local: CPU / GPU use, temperatures, memory (hwstats.c) */
 int window_aspect_supported(void);
@@ -724,8 +725,7 @@ static void build_ui(void) {
 	ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
 	ImGui::PopStyleColor();
 	/* header: the game, Paused, Resume */
-	{	const char *name = std::getenv("RECOMP_GAME_NAME"); if (!name || !*name) name = std::getenv("RECOMP_TITLE"); if (!name || !*name) name = "Project Nativ";
-		ui::heading(name, em * 1.35f);
+	{	ui::heading(HEARTS_RECOMP_TITLE, em * 1.35f);
 		ImGui::SameLine(0, em * 0.7f); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + em * 0.18f); ui::chip("Paused", ui::accent);
 		float rw = ImGui::CalcTextSize("Resume").x + ImGui::GetStyle().FramePadding.x * 2;
 		ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - rw);

@@ -38,6 +38,7 @@
 #include <unistd.h>
 #include "rt.h"
 #include "hle.h"
+#include "hearts_version.h"
 #include "metrics.h"
 #include "settings.h"
 #include "overlay.h"
@@ -1090,7 +1091,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 		char b[32]; int sw, sh; settings_str("window_size", "", b, sizeof b);
 		if (sscanf(b, "%dx%d", &sw, &sh) == 2 && sw >= 320 && sh >= 180 && sw <= 16384 && sh <= 16384) { ww = sw; wh = sh; }
 	}
-	{ const char *name = getenv("RECOMP_GAME_NAME"); win = SDL_CreateWindow(name && *name ? name : "Project Nativ", ww, wh, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY); }
+	win = SDL_CreateWindow(HEARTS_RECOMP_NAME, ww, wh, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 	{	/* the app icon (assets/brand): the install's, as vitarecomp run names it (an AppImage's moves on every start), else
 		 * the one the build saw */
 		const char *ip = getenv("RECOMP_ICON");

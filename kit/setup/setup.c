@@ -22,14 +22,14 @@
 #include <string.h>
 #include <wchar.h>
 
-#define APP_VERSION L"1.2"
+#include "../overrides/runtime/core/hearts_version.h"
 #define NATIV_VERSION L"v0.1.6"
 #define WM_APP_OUT (WM_APP + 1)
 #define WM_APP_DONE (WM_APP + 2)
 enum { F_NATIV, F_GAME, F_LIC, F_PUP, F_DEST, NF };
 enum { ID_EDIT=100, ID_BROWSE=120, ID_START=200, ID_OPEN, ID_KEEP, ID_LANG, ID_COPY, ID_LOG };
 #include "languages.h"
-#define GAME L"Tales of Hearts R"
+#define SETUP_TITLE L"" HEARTS_RECOMP_TITLE
 #define TITLE_ID L"PCSE00429"
 #define REGION L"US"
 #define ACCENT RGB(152,44,91)
@@ -169,11 +169,11 @@ static void enable_inputs(BOOL on) {
 static void start(void) {
 	wchar_t v[NF][MAX_PATH], t[MAX_PATH];
 	for (int i = 0; i < NF; i++) get_text(i, v[i], MAX_PATH);
-	for (int i = 0; i < NF; i++) if (i != F_LIC && i != F_PUP && !*v[i]) { MessageBoxW(hwnd, T->need[i], T->title, MB_ICONWARNING); SetFocus(h_edit[i]); return; }
+	for (int i = 0; i < NF; i++) if (i != F_LIC && i != F_PUP && !*v[i]) { MessageBoxW(hwnd, T->need[i], SETUP_TITLE, MB_ICONWARNING); SetFocus(h_edit[i]); return; }
 	swprintf(t, MAX_PATH, L"%ls\\python\\python.exe", v[F_NATIV]);
-	if (!exists(t)) { MessageBoxW(hwnd, T->bad_nativ, T->title, MB_ICONWARNING); SetFocus(h_edit[F_NATIV]); return; }
+	if (!exists(t)) { MessageBoxW(hwnd, T->bad_nativ, SETUP_TITLE, MB_ICONWARNING); SetFocus(h_edit[F_NATIV]); return; }
 	wchar_t eb[MAX_PATH], sy[MAX_PATH]; swprintf(eb, MAX_PATH, L"%ls\\eboot.bin", v[F_GAME]); swprintf(sy, MAX_PATH, L"%ls\\sce_sys", v[F_GAME]);
-	if (!exists(eb) || !is_dir(sy)) { MessageBoxW(hwnd, T->bad_game, T->title, MB_ICONWARNING); SetFocus(h_edit[F_GAME]); return; }
+	if (!exists(eb) || !is_dir(sy)) { MessageBoxW(hwnd, T->bad_game, SETUP_TITLE, MB_ICONWARNING); SetFocus(h_edit[F_GAME]); return; }
 	save_fields();
 	wchar_t script[MAX_PATH]; full(L"kit\\install.py", script);
 	static wchar_t cmd[8 * MAX_PATH];
@@ -279,7 +279,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 			if ((i == F_LIC || i == F_PUP) ? pick_file(i, v) : pick_folder(T->label[i], v)) {
 				if (i == F_DEST) {   /* (a parent chosen: the game gets a folder of its own in it, unless it's that folder already) */
 					wchar_t exe[MAX_PATH]; swprintf(exe, MAX_PATH, L"%ls\\TalesOfHeartsR.exe", v);
-					size_t n = wcslen(v); if(n+16>=MAX_PATH){MessageBoxW(hwnd,T->longpath,T->title,MB_ICONWARNING);return 0;}
+					size_t n = wcslen(v); if(n+16>=MAX_PATH){MessageBoxW(hwnd,T->longpath,SETUP_TITLE,MB_ICONWARNING);return 0;}
 					if (!exists(exe) && (n < 16 || _wcsicmp(v + n - 15, L"\\TalesOfHeartsR"))) wcscat(v, v[n - 1] == L'\\' ? L"TalesOfHeartsR" : L"\\TalesOfHeartsR");
 				}
 				SetWindowTextW(h_edit[i], v);
@@ -300,7 +300,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         refresh_status();
         return 0;
 	case WM_CLOSE:
-		if (running && MessageBoxW(h, T->quit_q, T->title, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+		if (running && MessageBoxW(h, T->quit_q, SETUP_TITLE, MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
 		if (job) CloseHandle(job);   /* (kills the job: Python and the compiler with it) */
 		save_fields(); DestroyWindow(h); return 0;
 	case WM_DESTROY: DeleteObject(surface); DeleteObject(consoleBg); PostQuitMessage(0); return 0;
@@ -334,7 +334,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE prev, PWSTR cmdline, int show) {
 	dpi = fit_dpi(GetDpiForSystem(),MonitorFromPoint((POINT){0,0},MONITOR_DEFAULTTOPRIMARY));
 	RECT r = { 0, 0, S(WIDE), S(HIGH) }; DWORD st = WS_CLIPCHILDREN | WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 	AdjustWindowRectExForDpi(&r, st, FALSE, 0, GetDpiForSystem());
-	HWND w = CreateWindowExW(0, L"TalesSetup", T->title, st, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL);
+	HWND w = CreateWindowExW(0, L"TalesSetup", SETUP_TITLE, st, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL);
 	UINT wd = fit_dpi(GetDpiForWindow(w),MonitorFromWindow(w,MONITOR_DEFAULTTONEAREST));
 	if (wd != dpi) { dpi = wd; r = (RECT){ 0, 0, S(WIDE), S(HIGH) }; AdjustWindowRectExForDpi(&r, st, FALSE, 0, GetDpiForSystem()); SetWindowPos(w, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER); set_fonts(); layout(); }
 	RECT wa,wr;
