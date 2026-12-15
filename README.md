@@ -70,7 +70,7 @@ Extract the Linux source archive, open a terminal in the folder containing `Inst
 bash Install.sh
 ```
 
-Linux requires Bash, Python 3.11 or newer, Project Nativ v0.1.6 and a Linux build toolchain. The script can use Nativ's Python environment or install its Python dependencies in a private virtual environment using `venv` and `pip`. It supports Nativ's Linux toolchain or a system compiler with SDL3, FFmpeg and zlib development files.
+If you downloaded Project Nativ as an AppImage, [extract it first](LINUX.md#extracting-the-project-nativ-appimage) and select the extracted Project Nativ folder during setup. Linux requires Bash, Python 3.11 or newer, Project Nativ v0.1.6 and a Linux build toolchain. The script can use Nativ's Python environment or install its Python dependencies in a private virtual environment using `venv` and `pip`. It supports Nativ's Linux toolchain or a system compiler with SDL3, FFmpeg and zlib development files.
 
 See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended builds. Native Linux compilation and gameplay still need testing.
 
