@@ -107,6 +107,12 @@ Rebuild the game to apply runtime updates. This build skips an unmapped record (
 - **Game errors** are recorded in `logs/session.log` and `logs/session.prev.log` inside the install folder. Check `gaps.json` for missing imports. Remove personal paths before posting diagnostic excerpts.
 - **Patch validation errors** usually indicate a different region, version or modified executable. Verify the source files and keep the supplied patch byte-for-byte intact.
 
+### Importing a Vita3K save
+
+Close the game and back up `fs/savedata0/`, including its hidden files. For each slot you want to import, copy the matching `SlotParam_X.bin` and `TOH_DATA000X.bin` pair from your Vita3K save into `fs/savedata0/`. Name the copied slot metadata `.slotX` and keep the `TOH_DATA000X.bin` filename. Keep the slot number the same for both files.
+
+For the first visible slot (file index `0`), copy `SlotParam_0.bin` as `.slot0` and `TOH_DATA0000.bin` as `TOH_DATA0000.bin`. The leading dot can hide the metadata file in some file managers. For RecompLauncher installs, the destination is `recompdata/game/fs/savedata0/`. Check whether the destination already has a save in that slot before copying the pair. See [issue #2](https://github.com/joao-rab/tales-of-hearts-r-recomp/issues/2).
+
 ## Building the Windows setup from source
 
 Use PowerShell in the repository root with the Windows distribution of Project Nativ v0.1.6. Replace the example path with your own.
