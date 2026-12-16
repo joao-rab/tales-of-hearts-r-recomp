@@ -4,6 +4,11 @@ set -Eeuo pipefail
 umask 077
 root="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 parent="$(dirname -- "$root")"
+log_dir="$root/logs"
+if [[ -n "${APPIMAGE:-}" ]]; then
+    parent="$(dirname -- "$APPIMAGE")"
+    log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/tales-of-hearts-r-recomp/logs"
+fi
 name='TalesOfHeartsR'
 title='PCSE00429'
 case "${1:-}" in
@@ -85,8 +90,8 @@ else
         esac
     done
 fi
-mkdir -p "$root/logs"
-log="$root/logs/install-linux-$(date +%Y%m%d-%H%M%S)-$$.log"
+mkdir -p "$log_dir"
+log="$log_dir/install-linux-$(date +%Y%m%d-%H%M%S)-$$.log"
 exec > >(tee -a "$log") 2>&1
 echo "Setup log: $log"
 trap 'code=$?; echo "exit=$code"; exit "$code"' EXIT

@@ -1,10 +1,21 @@
 # TalesOfHeartsR on Linux x86-64
 
-Experimental, source only. The installer compiles the native game locally. The Linux entry point is a Bash script. The graphical setup targets Windows. The native Linux build and gameplay still need testing on a Linux host.
+Experimental. The Linux installer compiles the native game locally. The native Linux build and gameplay still need testing on a Linux host.
 
 ## Quick start
 
-If you downloaded Project Nativ as an AppImage, extract it first using the steps below. Then extract the Tales of Hearts R kit to a writable folder, open a terminal there and run the following command.
+If you downloaded Project Nativ as an AppImage, extract it first using the steps below. Open a terminal and start the Tales of Hearts R installer using your package format.
+
+For the Tales of Hearts R AppImage, replace `vX.Y.Z` with the version in the downloaded filename.
+
+```bash
+chmod +x ./TalesOfHeartsR-vX.Y.Z-linux-x64.AppImage
+./TalesOfHeartsR-vX.Y.Z-linux-x64.AppImage
+```
+
+If FUSE is unavailable, add `--appimage-extract-and-run` immediately after the AppImage filename. Run the AppImage with the same arguments shown for `bash Install.sh` below.
+
+For the `.tar.gz` kit, extract it to a writable folder and run this command from inside the extracted kit.
 
 ```bash
 bash Install.sh
@@ -66,7 +77,7 @@ Run the normal install command afterward. You can also add `--bootstrap` directl
 
 The seven stages check inputs, copy Nativ and the overrides into a private workspace, import firmware, import and recompile modules, prepare the 60 FPS patch, link the Linux host, then install the executable and images. The kit checks the ELF architecture. A patch mismatch stops installation. Menu and movie timing may differ from the gameplay target.
 
-- Installer output goes to `logs/install-linux-*.log` in the kit. Inspect the first error before sharing a redacted log.
+- The AppImage saves installer logs under `${XDG_STATE_HOME:-$HOME/.local/state}/tales-of-hearts-r-recomp/logs/`. The extracted `.tar.gz` kit saves them under `logs/` in the kit. Inspect the first error before sharing a redacted log.
 - Game logs are under `logs/` in the destination. F1 opens the overlay and F2 cycles performance metrics. Linux CPU and RAM use procfs. GPU and VRAM readings are unavailable with this backend.
 - Keep the entire destination together. With `--keep`, fs/app0 links into _build. Removing that folder will break the install. Without it, a successful build moves app0 into place and removes temporary build files.
 - Back up fs/savedata0 and settings.ini before rebuilding. Reuse a destination only with the exact same source, firmware and toolchain. Use a fresh destination for a different translation or source dump.
