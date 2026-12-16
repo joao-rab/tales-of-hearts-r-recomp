@@ -6,7 +6,7 @@
 
 Build a native PC version of *Tales of Hearts R* from your own PS Vita copy using [Project Nativ](https://github.com/TheLostPantheon/nativ). This kit targets **US version 1.00 (`PCSE00429`)** and applies the 60 FPS patch automatically for exploration and battles. Some menus and movies keep their original timing.
 
-[Windows setup](#windows-setup) · [Linux setup](#linux-x86-64-experimental) · [Controls](#controls-and-textures) · [Fast-forward](#fast-forward) · [Cheats](#cheats) · [Translations](#translations) · [Credits](#credits)
+[Windows setup](#windows-setup) · [Linux setup](#linux-x86-64-experimental) · [Controls](#controls) · [Fast-forward](#fast-forward) · [Cheats](#cheats) · [Translations](#translations) · [Credits](#credits)
 
 ![Windows setup for Tales of Hearts R with file selectors, a language menu and a build log](docs/images/setup.png)
 
@@ -81,7 +81,7 @@ If you downloaded Project Nativ as an AppImage, [extract it first](LINUX.md#extr
 
 See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended builds. Native Linux compilation and gameplay still need testing.
 
-## Controls and textures
+## Controls
 
 Open **Shortcuts** in the pause menu. Select a keyboard cell and press a key, or select a controller cell and press a button. For a two-button shortcut, hold the first button and press the second before releasing it. Both stick clicks (L3 + R3) and analog triggers (L2 + R2) work. Press Esc to cancel. Use **Clear binding** to remove a shortcut or **Reset shortcuts** to restore the defaults. Assigning an existing shortcut moves it to the new action. Guide remains available to open the menu.
 
@@ -102,6 +102,8 @@ The game saves shortcuts in `settings.ini`. **Backspace** is the default keyboar
 | **R3** | Recenter the gyro |
 | **Back + Start** | Toggle the pause menu |
 
+## Textures
+
 To use a Vita3K-compatible texture pack, place the textures in `textures/import/PCSE00429/` inside the install folder. Open **F1 → Display → Custom textures** and enable it. Use **Export textures** to save dumps to `textures/export/PCSE00429/`.
 
 The bottom face button confirms on a controller. This kit includes fixes for crashes during battles and area transitions, missing tree textures, controller detection and save slots incorrectly shown as corrupted.
@@ -118,6 +120,10 @@ Check an entry to apply it while playing. Every entry starts off when the file l
 
 Turning off an entry stops further writes. Values already changed stay changed and can be reflected in your save.
 
+## DLC Support
+
+DLC support it's not preset at the moment, but it's planned for the future.
+
 ## Saves and troubleshooting
 
 Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
@@ -131,7 +137,7 @@ Rebuild the game to apply runtime updates. This build skips an unmapped record (
 
 Close the game and back up `fs/savedata0/`, including its hidden files. For each slot you want to import, copy the matching `SlotParam_X.bin` and `TOH_DATA000X.bin` pair from your Vita3K save into `fs/savedata0/`. Name the copied slot metadata `.slotX` and keep the `TOH_DATA000X.bin` filename. Keep the slot number the same for both files.
 
-For the first visible slot (file index `0`), copy `SlotParam_0.bin` as `.slot0` and `TOH_DATA0000.bin` as `TOH_DATA0000.bin`. The leading dot can hide the metadata file in some file managers. For RecompLauncher installs, the destination is `recompdata/game/fs/savedata0/`. Check whether the destination already has a save in that slot before copying the pair. See [issue #2](https://github.com/joao-rab/tales-of-hearts-r-recomp/issues/2).
+Example: copy `SlotParam_0.bin` as `.slot0` and keep `TOH_DATA0000.bin`. The leading dot can hide the metadata file in some file managers. For RecompLauncher installs, the destination is `recompdata/game/fs/savedata0/`.
 
 ## Building the Windows setup from source
 
