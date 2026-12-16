@@ -8,6 +8,7 @@ PLAY
     tools\Debug-Crash.cmd, tools\Debug-FSR.cmd   diagnosis runs (more detail in the log)
 
 KEYS
+  Tab toggle fast-forward (set the speed in Performance); Backspace is Vita Select
   F1  menu (Display, Performance, Controls...)
   F2  stats: off, FPS only, full (FPS, frame time graph, GPU, CPU, RAM)
   F3  internal resolution

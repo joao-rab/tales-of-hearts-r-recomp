@@ -27,7 +27,7 @@ void overlay_toast(const char *msg, double seconds);   /* (no title) */
  * game, drops the mouse capture and lets go of what was held (the game is polling the dialog, not the pad) */
 int overlay_dialog_active(void);
 enum { HK_CONSUMED = -2, HK_NONE, HK_MENU, HK_STATS, HK_SCALE, HK_FSR, HK_MARK, HK_LAMP,
-       HK_MOUSE, HK_RELOAD, HK_CAPTURE, HK_GYRO, HK_COUNT };
+       HK_MOUSE, HK_RELOAD, HK_CAPTURE, HK_GYRO, HK_FAST_FORWARD, HK_COUNT };
 int overlay_shortcut(const SDL_Event *event);
 int overlay_shortcut_blocked(int input);
 

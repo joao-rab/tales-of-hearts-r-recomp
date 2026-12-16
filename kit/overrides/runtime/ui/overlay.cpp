@@ -93,6 +93,8 @@ void window_pixel_size(uint32_t *w, uint32_t *h);
 void window_get_size(int *w, int *h); void window_set_size(int w, int h); void window_display_area(int *w, int *h);   /* the Display page's Window size */
 void texrepl_request_reload(void); void texrepl_counts(unsigned *available, unsigned *exported, unsigned *replaced); void texrepl_folders(char *i, char *e, size_t n);   /* local: texture packs (texrepl.c) */
 #include "hearts_version.h"
+#include "fastforward.h"
+#include "cheats.h"
 #include "metrics.h"   /* (MetricsOsd: the HUD's numbers) */
 #include "hwstats.h"   /* local: CPU / GPU use, temperatures, memory (hwstats.c) */
 int window_aspect_supported(void);
@@ -466,6 +468,14 @@ static void page_performance(void) {
 		const float cur = hud_size(); int v = cur < 0.9f ? 0 : cur > 1.1f ? 2 : 1;
 		if (ui::segmented(names, 3, &v)) { g_hud_size = sz[v]; settings_set_float("osd_size", sz[v]); settings_save(); }
 	}
+	ui::row("Fast-forward speed", "Target speed when fast-forward is on. Change its toggle in Shortcuts.");
+	int speed = fast_forward_target(settings_int("fast_forward_percent", FAST_FORWARD_DEFAULT));
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	if (ImGui::SliderInt("##ffspeed", &speed, FAST_FORWARD_MIN, FAST_FORWARD_MAX, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+		settings_set_int("fast_forward_percent", speed);
+		if (display_speed_percent() > 100) display_set_speed_percent(speed);
+	}
+	if (ImGui::IsItemDeactivatedAfterEdit()) settings_save();
 	ui::row("Frame rate now");
 	{ char b[48]; std::snprintf(b, sizeof b, "%.0f fps", metrics_fps());
 	  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.6f); ImGui::TextUnformatted(b); ImGui::PopFont(); }
@@ -688,13 +698,8 @@ static void page_controls(void) {
 
 }
 static void page_help(void) {
-
-	section_label("About");
-	{	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
-		ImVec2 p = ImGui::GetCursorScreenPos(); const float h = ImGui::GetFontSize() * 1.5f;
-		ImGui::Dummy(ImVec2(ui::wordmark(ImGui::GetWindowDrawList(), p, h), h));
-	}
-	ImGui::TextWrapped("Project Nativ: this PS Vita game, statically recompiled to native code, running on this computer's own CPU and GPU.");
+	ImGui::TextWrapped("Tales of Hearts R Recomp uses Project Nativ to build a native PC version from your own copy of the PS Vita game. It supports 60 FPS exploration and battles, remappable shortcuts, and fast-forward.");
+	ImGui::TextLinkOpenURL("Tales of Hearts R Recomp on GitHub", "https://github.com/joao-rab/tales-of-hearts-r-recomp");
 	const char *title = std::getenv("RECOMP_TITLE");
 	int v = SDL_GetVersion();
 	ImGui::TextDisabled("%s  ·  Dear ImGui %s  ·  SDL %d.%d.%d", title && *title ? title : "unknown title", IMGUI_VERSION, SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
@@ -702,12 +707,38 @@ static void page_help(void) {
 	ui::muted_wrapped("Move the pointer to the top edge for the menu bar. Edit key and controller bindings in Shortcuts.");
 }
 
+static void page_cheats(void) {
+	static bool loaded;
+	static const char *error;
+	const bool reload = ImGui::Button("Reload cheats");
+	if (!loaded || reload) {
+		error = hearts_cheats_reload();
+		loaded = true;
+	}
+	ImGui::SameLine();
+	ImGui::TextDisabled("%s", CHEATS_PATH);
+	if (error) ImGui::TextWrapped("%s", error);
+	for (int i = 0; i < hearts_cheats_count(); i++) {
+		const HeartCheat cheat = hearts_cheat_info(i);
+		bool enabled = cheat.enabled != 0;
+		ImGui::PushID(i);
+		ImGui::BeginDisabled(cheat.error != nullptr);
+		if (ImGui::Checkbox("##enabled", &enabled)) hearts_cheat_enable(i, enabled);
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::TextWrapped("%s", cheat.name);
+		if (cheat.error) ImGui::TextDisabled("%s", cheat.error);
+		ImGui::PopID();
+	}
+}
+
 /* ---- the full menu (build_ui): a panel over the paused, dimmed game -- the game's name and a Paused chip, the
  * sections down the side, the page, and Resume / Capture / Quit at the foot */
-enum { TAB_DISPLAY, TAB_PERF, TAB_AUDIO, TAB_CONTROLS, TAB_SHORTCUTS, TAB_HELP, TAB_N };
-static const char *const g_tab_names[TAB_N] = {"Display", "Performance", "Audio", "Controls", "Shortcuts", "Help"};
+enum { TAB_DISPLAY, TAB_PERF, TAB_AUDIO, TAB_CONTROLS, TAB_SHORTCUTS, TAB_CHEATS, TAB_HELP, TAB_N };
+static const char *const g_tab_names[TAB_N] = {"Display", "Performance", "Audio", "Controls", "Shortcuts", "Cheats", "Help"};
 static const char *const g_tab_blurbs[TAB_N] = {"Resolution, picture and image quality", "Frame rate and on-screen stats",
-	"Game volume", "Keyboard, mouse, controller, gyro and camera", "Select a key or controller binding to change it.", "About this project"};
+	"Game volume", "Keyboard, mouse, controller, gyro and camera", "Select a key or controller binding to change it.",
+	"Toggle VitaCheat codes for US 1.00", nullptr};
 
 static int g_select_tab = -1;   /* the bar asked for this page (open_page): selected on the menu's next frame, then -1 */
 static int g_section = TAB_DISPLAY;
@@ -735,7 +766,7 @@ static void build_ui(void) {
 	const float foot = ImGui::GetFrameHeightWithSpacing() + em * 0.9f;
 	/* the sections; a controller's L1 / R1 (or Ctrl+Tab, Ctrl+Shift+Tab) step them in the sidebar's order -- the sidebar and
 	 * the page are separate panels the D-pad doesn't cross -- and the new page's first row takes the focus */
-	static const int order[TAB_N] = {TAB_DISPLAY, TAB_AUDIO, TAB_CONTROLS, TAB_SHORTCUTS, TAB_PERF, TAB_HELP};
+	static const int order[TAB_N] = {TAB_DISPLAY, TAB_AUDIO, TAB_CONTROLS, TAB_SHORTCUTS, TAB_CHEATS, TAB_PERF, TAB_HELP};
 	static bool focus_page;
 	if (hk_edit < 0 && !hk_block && !ImGui::IsAnyItemActive()) {
 		const bool ctrl = io.KeyCtrl, shift = io.KeyShift; int step = 0;
@@ -744,6 +775,7 @@ static void build_ui(void) {
 		if (step) { int k = 0; while (k < TAB_N - 1 && order[k] != g_section) k++; g_section = order[(k + step + TAB_N) % TAB_N]; focus_page = true; }
 	}
 	ImGui::BeginChild("nav", ImVec2(em * 11.5f, -foot), 0);
+	const float tab_font_size = em * 1.25f;
 	for (int k = 0; k < TAB_N; k++) {
 		int i = order[k]; bool on = g_section == i;
 		ImVec2 p = ImGui::GetCursorScreenPos(); float h = ImGui::GetFrameHeight() * 1.15f, w = ImGui::GetContentRegionAvail().x;
@@ -753,7 +785,8 @@ static void build_ui(void) {
 		ImDrawList *dl = ImGui::GetWindowDrawList();
 		if (on || hov) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ui::u32(on ? ui::card_hi : ui::card), ImGui::GetStyle().FrameRounding);
 		if (on) dl->AddRectFilled(ImVec2(p.x, p.y + h * 0.22f), ImVec2(p.x + 3, p.y + h * 0.78f), ui::u32(ui::accent), 2);
-		dl->AddText(ImVec2(p.x + em * 0.9f, p.y + (h - ImGui::GetTextLineHeight()) * 0.5f), ui::u32(on ? ui::text : ui::muted), g_tab_names[i]);
+		dl->AddText(ImGui::GetFont(), tab_font_size, ImVec2(p.x + em * 0.9f, p.y + (h - tab_font_size) * 0.5f),
+			ui::u32(on ? ui::text : ui::muted), g_tab_names[i]);
 		ImGui::PopID();
 	}
 	ImGui::EndChild();
@@ -763,10 +796,10 @@ static void build_ui(void) {
 	ImGui::BeginChild("page", ImVec2(0, -foot), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
 	ImGui::PopStyleColor();
 	ui::heading(g_tab_names[g_section], em * 1.25f);
-	ImGui::TextDisabled("%s", g_tab_blurbs[g_section]);
+	if (const char *blurb = g_tab_blurbs[g_section]) ImGui::TextDisabled("%s", blurb);
 	if (focus_page) { ImGui::SetKeyboardFocusHere(); focus_page = false; }   /* (the page's first control) */
 	ImGui::Dummy(ImVec2(0, em * 0.2f));
-	static void (*const pages[TAB_N])(void) = {page_display, page_performance, page_audio, page_controls, page_shortcuts, page_help};
+	static void (*const pages[TAB_N])(void) = {page_display, page_performance, page_audio, page_controls, page_shortcuts, page_cheats, page_help};
 	if (g_section != TAB_SHORTCUTS && hk_edit >= 0) hk_cancel();
 	if (g_section != TAB_CONTROLS) { g_rebind = g_prebind = -1; g_prebind_end = 0; }
 	pages[g_section]();

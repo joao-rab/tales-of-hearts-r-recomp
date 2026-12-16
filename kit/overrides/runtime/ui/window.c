@@ -39,6 +39,8 @@
 #include "rt.h"
 #include "hle.h"
 #include "hearts_version.h"
+#include "fastforward.h"
+#include "audio_tempo.h"
 #include "metrics.h"
 #include "settings.h"
 #include "overlay.h"
@@ -170,7 +172,7 @@ static KbBind kb_binds[] = {
 	{"bind_cross", "Cross", "Space", CROSS}, {"bind_circle", "Circle", "C", CIRCLE},
 	{"bind_square", "Square", "F", SQUARE}, {"bind_triangle", "Triangle", "E", TRIANGLE},
 	{"bind_l", "L (also the right mouse button)", "Q", LTRIG}, {"bind_r", "R (also the left mouse button)", "R", RTRIG},
-	{"bind_start", "Start", "Return", START}, {"bind_select", "Select", "Tab", SELECT},
+	{"bind_start", "Start", "Return", START}, {"bind_select", "Select", "Backspace", SELECT},
 	{"bind_up", "D-pad up", "Up", UP}, {"bind_down", "D-pad down", "Down", DOWN},
 	{"bind_left", "D-pad left", "Left", LEFT}, {"bind_right", "D-pad right", "Right", RIGHT},
 };
@@ -547,6 +549,8 @@ void *window_handle(void) { return win; }
  * by the sound card as on the hardware */
 static SDL_AudioStream *streams[8];
 static uint32_t afreq[8], achan[8];
+static AudioTempo audio_tempos[8];
+static int audio_speed[8];
 static int nstreams;
 static volatile int sfree[8];   /* a released port's stream (audio_close), still bound to the device, for the next open */
 static float av_audio_ms[8] = {10, 10, 10, 10, 10, 10, 10, 10};   /* the A/V sync's per-port terms (av_auto_delay) */
@@ -577,6 +581,7 @@ int audio_open(uint32_t freq, uint32_t channels, uint32_t samples) {
 void audio_close(int dev) {
 	if (dev < 1 || dev > nstreams) return;
 	SDL_ClearAudioStream(streams[dev - 1]);
+	__atomic_store_n(&audio_speed[dev - 1], 0, __ATOMIC_RELAXED);
 	sfree[dev - 1] = 1;
 }
 static int av_extra_bytes(int k) { return av_applied[k] > 0 ? (int)((uint64_t)av_applied[k] * afreq[k] / 1000) * (int)achan[k] * 2 : 0; }
@@ -585,7 +590,11 @@ static int av_extra_bytes(int k) { return av_applied[k] > 0 ? (int)((uint64_t)av
 int audio_rest_bytes(int dev) {
 	if (dev < 1 || dev > nstreams || sfree[dev - 1]) return 0;
 	int q = SDL_GetAudioStreamQueued(streams[dev - 1]) - av_extra_bytes(dev - 1);
-	return q > 0 ? q : 0;
+	if (q <= 0) return 0;
+	int speed = __atomic_load_n(&audio_speed[dev - 1], __ATOMIC_RELAXED);
+	/* The guest measures its original buffers, while SDL holds shortened PCM. */
+	unsigned frame_bytes = achan[dev - 1] * sizeof(int16_t);
+	return speed > 100 ? ((uint64_t)q / frame_bytes * speed / 100) * frame_bytes : q;
 }
 /* ---- automatic A/V sync: the audio held back so that sound and picture of one moment of game time come
  * out together, from measured terms (no per-game or per-frame-rate tuning):
@@ -609,15 +618,23 @@ static int av_auto_delay(int port) {
 	if (moved || av_applied[port] < 0 || target - (float)av_applied[port] > 5 || (float)av_applied[port] - target > 5) av_applied[port] = (int)(target + 0.5f);   /* else 5 ms hysteresis: each change is a small skip */
 	return av_applied[port];
 }
+typedef struct { SDL_AudioStream *stream; unsigned frame_bytes; } AudioTempoSink;
+static void queue_tempo_pcm(void *context, const int16_t *pcm, unsigned frames) {
+	const AudioTempoSink *sink = context;
+	SDL_PutAudioStreamData(sink->stream, pcm, (int)(frames * sink->frame_bytes));
+}
 void audio_output(int dev, const void *buf, uint32_t bytes) {
 	if (dev < 1 || dev > nstreams || sfree[dev - 1]) return;
-	SDL_AudioStream *s = streams[dev - 1];
+	int port = dev - 1;
+	SDL_AudioStream *s = streams[port];
+	AudioTempo *tempo = &audio_tempos[port];
 	/* the overlay is open, or the menu bar's Game > Pause is on: the game is paused (display.c's vblank
 	 * wait parks it; see that file's comment), but a buffer already queued before the pause would
 	 * otherwise keep playing out -- drop this one and clear what's left so the pause is silent at
 	 * once, not a fraction of a second late */
 	if (overlay_game_paused()) {
 		SDL_ClearAudioStream(s);
+		__atomic_store_n(&audio_speed[port], 0, __ATOMIC_RELAXED);
 		/* and the game's audio thread waits the pause out with the rest of the game. Returned to at once, it ran its
 		 * sound system flat out for as long as the menu stayed open -- every voice and stream played on to its end
 		 * unheard (Killzone: three times real time over a session with menu visits; after them its streamed ambience
@@ -630,8 +647,22 @@ void audio_output(int dev, const void *buf, uint32_t bytes) {
 	/* metrics.c's audio stats: a port that already held less than one buffer's worth when this
 	 * one arrives was about to run (or just ran) dry -- the best this path can tell about an
 	 * underrun without deeper SDL hooks, counted cumulatively across the run */
+	int speed = display_speed_percent();
+	int old_speed = __atomic_load_n(&audio_speed[port], __ATOMIC_RELAXED);
+	if (speed != old_speed) {
+		if (old_speed) SDL_ClearAudioStream(s);
+		audio_tempo_reset(tempo, afreq[port], achan[port], speed);
+		av_applied[port] = speed > 100 ? 0 : -1;
+		__atomic_store_n(&audio_speed[port], speed, __ATOMIC_RELAXED);
+	}
+	unsigned frame_bytes = achan[port] * sizeof(int16_t);
+	unsigned target_bytes = bytes;
+	if (speed > 100) {
+		unsigned frames = ((uint64_t)(bytes / frame_bytes) * 100 + speed - 1) / speed;
+		target_bytes = (frames > tempo->hop ? frames : tempo->hop) * frame_bytes;
+	}
 	static uint32_t underruns;
-	if (SDL_GetAudioStreamQueued(s) < (int)bytes) underruns++;
+	if (SDL_GetAudioStreamQueued(s) < (int)target_bytes) underruns++;
 	/* the master volume (settings "volume" 0..1, the menu's slider; RECOMP_VOLUME wins): the port's
 	 * gain, set when it changes */
 	static float applied[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -647,7 +678,8 @@ void audio_output(int dev, const void *buf, uint32_t bytes) {
 	 * lips it was set to hide was NGS reporting a stereo voice's samples at half the hardware's count --
 	 * ngs.c h_voice_state -- and a fixed number went stale with every fix.) */
 	int extra = 0;
-	{	int frame = (int)achan[dev - 1] * 2, q = SDL_GetAudioStreamQueued(s);
+	if (speed == 100) {
+		int frame = (int)achan[dev - 1] * 2, q = SDL_GetAudioStreamQueued(s);
 		static int dev_frames = -1; if (dev_frames < 0) dev_frames = getenv("RECOMP_AUDIO_FRAMES") ? atoi(getenv("RECOMP_AUDIO_FRAMES")) : 256;
 		{	/* this port's own latency for the new buffer, our delay excluded (av_auto_delay) */
 			float bpms = (float)afreq[dev - 1] / 1000.0f * (float)frame, held = av_applied[dev - 1] > 0 ? (float)av_applied[dev - 1] * bpms : 0;
@@ -659,7 +691,10 @@ void audio_output(int dev, const void *buf, uint32_t bytes) {
 		extra = (int)((uint64_t)dms * afreq[dev - 1] / 1000) * frame;
 		if (extra && q < extra) { static uint8_t zero[8192]; for (int pad = (extra - q) / frame * frame; pad > 0;) { int n = pad < (int)sizeof zero ? pad : (int)sizeof zero; SDL_PutAudioStreamData(s, zero, n); pad -= n; } }
 	}
-	SDL_PutAudioStreamData(s, buf, (int)bytes);
+	if (speed > 100) {
+		AudioTempoSink sink = {s, frame_bytes};
+		audio_tempo_push(tempo, buf, bytes / frame_bytes, queue_tempo_pcm, &sink);
+	} else SDL_PutAudioStreamData(s, buf, (int)bytes);
 	{	uint32_t ms = 0;
 		for (int i = 0; i < nstreams; i++) { int q = SDL_GetAudioStreamQueued(streams[i]); uint32_t bps = achan[i] * 2 * (afreq[i] / 1000); if (bps) ms += (uint32_t)q / bps; }
 		metrics_set_audio(ms, (uint32_t)nstreams, underruns);
@@ -671,9 +706,10 @@ void audio_output(int dev, const void *buf, uint32_t bytes) {
 	 * a slow machine crackles. The pacing sleep gives the guest thread's run slot up (RECOMP_SCHED). */
 	static int depth = -1;
 	if (depth < 0) { depth = getenv("RECOMP_AUDIO_QUEUE") ? atoi(getenv("RECOMP_AUDIO_QUEUE")) : settings_int("audio_buffers", 1); if (depth < 1) depth = 1; if (depth > 4) depth = 4; }
-	if (SDL_GetAudioStreamQueued(s) > depth * (int)bytes + extra) {
+	int limit = depth * (int)target_bytes + extra;
+	if (SDL_GetAudioStreamQueued(s) > limit) {
 		int b = sched_block_begin();
-		while (SDL_GetAudioStreamQueued(s) > depth * (int)bytes + extra) SDL_Delay(1);
+		while (SDL_GetAudioStreamQueued(s) > limit) SDL_Delay(1);
 		if (b) sched_block_end();
 	}
 }
@@ -1222,6 +1258,15 @@ void window_run(void *(*fn)(void *), void *arg) {
 			if (hot == HK_LAMP) { extern void camera_light_toggle(void); camera_light_toggle(); }   /* the rear camera's lamp (camera.c: Uncharted's hold-it-to-the-light puzzles) */
 			if (hot == HK_SCALE) { extern void gfx_gpu_render_scale_cycle(void); gfx_gpu_render_scale_cycle(); }   /* the GPU backend's internal resolution, 1x -> 2x -> ... -> 6x, from the next frame */
 			if (hot == HK_GYRO) motion_recenter();
+			if (hot == HK_FAST_FORWARD) {
+				int was_active = display_speed_percent() > 100;
+				int target = fast_forward_target(settings_int("fast_forward_percent", FAST_FORWARD_DEFAULT));
+				int speed = display_set_speed_percent(was_active ? 100 : target);
+				char text[64];
+				if (speed > 100) snprintf(text, sizeof text, "Fast-forward: %d%%", speed);
+				else snprintf(text, sizeof text, "%s", was_active ? "Fast-forward off" : "Fast-forward unavailable in fixed-clock mode");
+				overlay_toast(text, 2.0);
+			}
 			if (hot >= 0) continue;
 			if ((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_KEY_UP) {   /* the bound keys (kb_binds) */
 				int i = kb_find(e.key.key), dn = e.type == SDL_EVENT_KEY_DOWN;

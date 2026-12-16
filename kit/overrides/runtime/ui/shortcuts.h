@@ -10,7 +10,8 @@ static Shortcut shortcuts[HK_COUNT] = {
 	{"scale", "Internal resolution", SDLK_F3}, {"fsr", "Toggle FSR", SDLK_F4},
 	{"mark", "Mark the log", SDLK_F5}, {"lamp", "Camera lamp", SDLK_F7},
 	{"mouse", "Raw mouse look", SDLK_F8}, {"reload", "Reload textures", SDLK_F9},
-	{"capture", "Capture frame", SDLK_F12}, {"gyro", "Recenter gyro", SDLK_UNKNOWN}
+	{"capture", "Capture frame", SDLK_F12}, {"gyro", "Recenter gyro", SDLK_UNKNOWN},
+	{"fast_forward", "Toggle fast-forward", SDLK_TAB}
 };
 static bool hk_loaded;
 static int hk_edit = -1, hk_first = -1;
