@@ -33,10 +33,15 @@ static int key(SDL_Keycode k, bool repeat = false) {
 }
 int main() {
 	assert(key(SDLK_F1) == HK_MENU && key(SDLK_F9) == HK_RELOAD);
+	assert(key(SDLK_TAB) == HK_FAST_FORWARD);
+	assert(key(SDLK_TAB, true) == HK_CONSUMED);
 	assert(pad(4,true) == HK_NONE && pad(6,true) == HK_MENU);
 	pad(4,false); pad(6,false);
 	g_open = true; hk_edit = HK_MENU; hk_pad = false;
 	assert(key(SDLK_F10) == HK_CONSUMED);
+	assert(key(SDLK_TAB) == HK_NONE);
+	hk_edit = HK_FAST_FORWARD;
+	assert(key(SDLK_F11) == HK_CONSUMED);
 	hk_pad = true; hk_edit = HK_MENU;
 	assert(pad(8,true) == HK_CONSUMED && pad(7,true) == HK_CONSUMED);
 	pad(8,false); pad(7,false);
@@ -47,6 +52,7 @@ int main() {
 	hk_loaded = false; g_open = false;
 	assert(key(SDLK_F1) == HK_NONE && key(SDLK_F10) == HK_MENU);
 	assert(key(SDLK_F10,true) == HK_CONSUMED);
+	assert(key(SDLK_TAB) == HK_NONE && key(SDLK_F11) == HK_FAST_FORWARD);
 	assert(pad(8,true) == HK_CONSUMED && pad(8,false) == HK_GYRO);
 	for (int i = 0; i < 2; ++i) {
 		assert(pad(7+i,true) < 0 && pad(8-i,true) == HK_MENU);
@@ -63,5 +69,6 @@ int main() {
 	pad(2,false); dialog = false;
 	hk_settings(true,true);
 	assert(key(SDLK_F1) == HK_MENU && key(SDLK_F10) == HK_NONE);
+	assert(key(SDLK_TAB) == HK_FAST_FORWARD && key(SDLK_F11) == HK_NONE);
 	puts("Shortcut tests passed");
 }
