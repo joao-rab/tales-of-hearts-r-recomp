@@ -6,7 +6,7 @@
 
 Build a native PC version of *Tales of Hearts R* from your own PS Vita copy using [Project Nativ](https://github.com/TheLostPantheon/nativ). This kit targets **US version 1.00 (`PCSE00429`)** and applies the 60 FPS patch automatically for exploration and battles. Some menus and movies keep their original timing.
 
-[Windows setup](#windows-setup) · [Translations](#translations) · [Linux guide](LINUX.md) · [Controls](#controls-and-textures) · [Credits](#credits)
+[Windows setup](#windows-setup) · [Linux setup](#linux-x86-64-experimental) · [Controls](#controls-and-textures) · [Fast-forward](#fast-forward) · [Cheats](#cheats) · [Translations](#translations) · [Credits](#credits)
 
 ![Windows setup for Tales of Hearts R with file selectors, a language menu and a build log](docs/images/setup.png)
 
@@ -64,7 +64,14 @@ The translation is optional and must be obtained separately. Follow the translat
 
 ## Linux x86-64 (experimental)
 
-Extract the Linux source archive, open a terminal in the folder containing `Install.sh` and run the interactive installer.
+Use the ready-to-run `TalesOfHeartsR-vX.Y.Z-linux-x64.AppImage` installer from [GitHub Releases](https://github.com/joao-rab/tales-of-hearts-r-recomp/releases) when it is available for your release. Open a terminal in the download folder and replace `vX.Y.Z` with the version in the filename.
+
+```bash
+chmod +x ./TalesOfHeartsR-vX.Y.Z-linux-x64.AppImage
+./TalesOfHeartsR-vX.Y.Z-linux-x64.AppImage
+```
+
+The installer prompts for the Project Nativ, game, firmware, license and destination paths, then compiles the game locally. If FUSE is unavailable, add `--appimage-extract-and-run` after the AppImage filename. For the `.tar.gz` package, extract it and run the installer from that folder.
 
 ```bash
 bash Install.sh
@@ -78,11 +85,12 @@ See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended b
 
 Open **Shortcuts** in the pause menu. Select a keyboard cell and press a key, or select a controller cell and press a button. For a two-button shortcut, hold the first button and press the second before releasing it. Both stick clicks (L3 + R3) and analog triggers (L2 + R2) work. Press Esc to cancel. Use **Clear binding** to remove a shortcut or **Reset shortcuts** to restore the defaults. Assigning an existing shortcut moves it to the new action. Guide remains available to open the menu.
 
-The game saves shortcuts in `settings.ini`. The table below shows the default keys.
+The game saves shortcuts in `settings.ini`. **Backspace** is the default keyboard button for Vita Select. The table below shows the default shortcuts.
 
 | Key | Action |
 | --- | --- |
-| **F1** | Open the in-game menu for display, performance and controls |
+| **Tab** | Toggle fast-forward |
+| **F1** | Open the pause menu |
 | **F2** | Cycle between hidden, FPS only and full statistics |
 | **F3** | Change internal resolution |
 | **F4** | Toggle FSR when experimental FSR 3.1 is selected |
@@ -98,12 +106,24 @@ To use a Vita3K-compatible texture pack, place the textures in `textures/import/
 
 The bottom face button confirms on a controller. This kit includes fixes for crashes during battles and area transitions, missing tree textures, controller detection and save slots incorrectly shown as corrupted.
 
+## Fast-forward
+
+Set **Fast-forward speed** under **Performance** (110%–300%, default 200%). Press **Tab** during play to switch between normal speed and your target. You can change that binding in **Shortcuts**. Audio follows the selected speed while preserving pitch. The speed you can reach depends on your hardware.
+
+## Cheats
+
+The Recomp has partial support for VitaCheat `.psv` files for US 1.00. Create a `cheats` folder beside the game executable and put your file at `cheats/PCSE00429.psv`. You can start with the [community VitaCheat table](https://github.com/r0ah/vitacheat/blob/master/db/PCSE00429.psv) or write your own entries. Open **Cheats** in the pause menu and use **Reload cheats** after editing or replacing the file.
+
+Check an entry to apply it while playing. Every entry starts off when the file loads or reloads. The Recomp supports direct writes (`$0000`, `$0100`, `$0200`) and repeated writes (`$4001`, `$4101`, `$4201`) of 8, 16 or 32 bits. Every write must fit inside the game's writable data segment. The menu shows why an entry is unavailable, including when it uses an unsupported instruction such as a conditional or memory copy.
+
+Turning off an entry stops further writes. Values already changed stay changed and can be reflected in your save.
+
 ## Saves and troubleshooting
 
 Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
 
 - **Saves** are in `fs/savedata0/`. Back up the entire directory, including hidden slot files. The game writes preferences to `settings.ini`.
-- **Setup errors** appear in the build log. Click **Copy** before closing the window. On Windows, keep a copy of the on-screen output for troubleshooting. On Linux, look in `logs/install-linux-*.log` inside the kit.
+- **Setup errors** appear in the build log. On Windows, click **Copy** before closing the setup window. On Linux, the extracted kit saves logs in `logs/`, and the AppImage saves them under `${XDG_STATE_HOME:-$HOME/.local/state}/tales-of-hearts-r-recomp/logs/`.
 - **Game errors** are recorded in `logs/session.log` and `logs/session.prev.log` inside the install folder. Check `gaps.json` for missing imports. Remove personal paths before posting diagnostic excerpts.
 - **Patch validation errors** usually indicate a different region, version or modified executable. Verify the source files and keep the supplied patch byte-for-byte intact.
 
@@ -145,7 +165,7 @@ The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es
 
 ## Packaging a release
 
-Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. On Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed to produce the tarball and AppImage from the same files. Publish both Linux files, the Windows ZIP and the combined source ZIP from `dist/`. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
+Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. The **Linux AppImage** GitHub Actions workflow builds the installer for version tags and uploads it as an artifact. Download that AppImage to attach to the release together with the Linux tarball, Windows ZIP and combined source ZIP from `dist/`. To build the AppImage locally on Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
 
 ## Credits
 
