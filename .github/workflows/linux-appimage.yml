@@ -2,6 +2,7 @@ name: Linux AppImage
 
 on:
   push:
+    branches: ['**']
     tags: ['v[0-9]*']
     paths:
       - '.github/workflows/linux-appimage.yml'
