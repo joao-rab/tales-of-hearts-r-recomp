@@ -11,6 +11,10 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include "guestwatch.h"
 #include "languages.h"
 #include "hle.h"
@@ -62,7 +66,7 @@ static void h_drm_open(Cpu *c) {   /* every add-on licensed; RECOMP_NP_LOG names
 static void h_is_game(Cpu *c) { RET(1); }
 
 /* ---- save data (SceAppUtil): savedata0: is <RECOMP_FS>/savedata0/. A slot exists once created or
- * saved: a file .slot<N> there holding its SceAppUtilSaveDataSlotParam, 0x34c bytes -- status +0,
+ * saved: SlotParam_<N>.bin holds its SceAppUtilSaveDataSlotParam, 0x34c bytes -- status +0,
  * title +0x4 (64 bytes), subTitle +0x44 (128), detail +0xc4 (512), iconPath +0x2c4, userParam +0x304,
  * sizeKB +0x308, modifiedTime +0x30c (SceDateTime: u16 year, month, day, hour, minute, second; u32
  * us). The texts are UTF-8 -- vitasdk's apputil.h declares them SceWChar16, but Uncharted writes
@@ -71,13 +75,47 @@ static void h_is_game(Cpu *c) { RET(1); }
  * from before 2026-10-10 is empty: a slot with a blank param (the list dates it by the file). */
 #define SLOT_PARAM_SIZE 0x34c
 static const char *fs_root(void) { return getenv("RECOMP_FS") ? getenv("RECOMP_FS") : "fs"; }
-static void slot_marker(uint32_t id, char *buf, size_t n) { snprintf(buf, n, "%s/savedata0/.slot%u", fs_root(), id); }
-static int slot_read(uint32_t id, uint8_t *p) {   /* the slot's param into p (zeros past what the file holds); 0: no such slot */
-	char m[1024]; slot_marker(id, m, sizeof m);
+static void slot_marker(uint32_t id, int legacy, char *buf, size_t n) {
+	snprintf(buf, n, legacy ? "%s/savedata0/.slot%u" : "%s/savedata0/SlotParam_%u.bin", fs_root(), id);
+}
+static FILE *slot_open(uint32_t id, int legacy, struct timespec *modified) {
+	char m[1024]; slot_marker(id, legacy, m, sizeof m);
+	FILE *f = fopen(m, "rb");
+	if (!f) return NULL;
+	struct stat st;
+	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode)) { fclose(f); return NULL; }
+#ifdef _WIN32
+	/* The CRT's stat stops at seconds. Keep the fractional part of the NTFS timestamp. */
+	FILETIME t;
+	*modified = (struct timespec){st.st_mtime, 0};
+	if (GetFileTime((HANDLE)_get_osfhandle(fileno(f)), NULL, NULL, &t)) {
+		uint64_t ticks = (uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime;
+		modified->tv_nsec = (long)(ticks % 10000000u) * 100;
+	}
+#elif defined(__APPLE__)
+	*modified = st.st_mtimespec;
+#else
+	*modified = st.st_mtim;
+#endif
+	return f;
+}
+static int slot_read(uint32_t id, uint8_t *p, time_t *modified) {   /* zeros past what the file holds; 0: no readable slot */
+	struct timespec current_time, legacy_time;
+	FILE *current = slot_open(id, 0, &current_time);
+	FILE *legacy = slot_open(id, 1, &legacy_time);
+	/* Prefer SlotParam on an exact tie. A legacy marker stays available as a fallback. */
+	int use_legacy = legacy && (!current || legacy_time.tv_sec > current_time.tv_sec ||
+	    (legacy_time.tv_sec == current_time.tv_sec && legacy_time.tv_nsec > current_time.tv_nsec));
+	FILE *f = use_legacy ? legacy : current;
+	FILE *other = use_legacy ? current : legacy;
+	if (other) fclose(other);
 	memset(p, 0, SLOT_PARAM_SIZE);
-	FILE *f = fopen(m, "rb"); if (!f) return 0;
+	if (!f) return 0;
 	size_t got = fread(p, 1, SLOT_PARAM_SIZE, f);
+	int failed = ferror(f);
 	fclose(f);
+	if (failed) { memset(p, 0, SLOT_PARAM_SIZE); return 0; }
+	if (modified) *modified = use_legacy ? legacy_time.tv_sec : current_time.tv_sec;
 	/* The title writes 1 into the status field, then treats it as an error
 	 * before opening the payload. Normalize only the in-memory reply for
 	 * complete records of this title. Never rewrite the marker or payload. */
@@ -92,21 +130,37 @@ static int slot_read(uint32_t id, uint8_t *p) {   /* the slot's param into p (ze
 }
 static int slot_write(uint32_t id, uint32_t param) {   /* param: a guest SceAppUtilSaveDataSlotParam, or 0 to keep the slot's own; stamps the time */
 	uint8_t p[SLOT_PARAM_SIZE];
-	if (param) memcpy(p, G(param), SLOT_PARAM_SIZE); else slot_read(id, p);
+	if (param) memcpy(p, G(param), SLOT_PARAM_SIZE); else slot_read(id, p, NULL);
 	time_t now = time(0); struct tm tm; localtime_r(&now, &tm);
 	uint16_t dt[6] = {(uint16_t)(tm.tm_year + 1900), (uint16_t)(tm.tm_mon + 1), (uint16_t)tm.tm_mday, (uint16_t)tm.tm_hour, (uint16_t)tm.tm_min, (uint16_t)tm.tm_sec};
 	memcpy(p + 0x30c, dt, sizeof dt); memset(p + 0x318, 0, 4);
 	char dir[1024]; snprintf(dir, sizeof dir, "%s/savedata0", fs_root()); mkdir(dir, 0755);
-	char m[1024]; slot_marker(id, m, sizeof m);
-	FILE *f = fopen(m, "wb"); if (!f) return -1;
-	fwrite(p, 1, SLOT_PARAM_SIZE, f); fclose(f);
+	char m[1024], temp[1040]; slot_marker(id, 0, m, sizeof m);
+	snprintf(temp, sizeof temp, "%s.XXXXXX", m);
+	int fd = mkstemp(temp);
+	if (fd < 0) return -1;
+#ifdef _WIN32
+	if (_setmode(fd, O_BINARY) < 0) { close(fd); unlink(temp); return -1; }
+#endif
+	ssize_t written = write(fd, p, sizeof p);
+	int closed = close(fd);
+	if (written != (ssize_t)sizeof p || closed || rename(temp, m)) { unlink(temp); return -1; }
 	return 0;
 }
 static void h_save_slot_create(Cpu *c) { RET(slot_write(A0, A1) == 0 ? 0 : 0x80100600u); }   /* (slot id, SceAppUtilSaveDataSlotParam *, mount point) */
-static void h_save_slot_delete(Cpu *c) { char m[1024]; slot_marker(A0, m, sizeof m); RET(unlink(m) == 0 ? 0 : 0x80100641u); }   /* SLOT_NOT_FOUND */
+static void h_save_slot_delete(Cpu *c) {
+	int deleted = 0;
+	/* An explicit in-game delete must remove both names so the older marker cannot reappear. */
+	for (int legacy = 1; legacy >= 0; legacy--) {
+		char m[1024]; slot_marker(A0, legacy, m, sizeof m);
+		if (unlink(m) == 0) deleted = 1;
+		else if (errno != ENOENT) { RET(0x80100600u); return; }
+	}
+	RET(deleted ? 0 : 0x80100641u);
+}
 static void h_save_slot_param(Cpu *c) {   /* (slot id, SceAppUtilSaveDataSlotParam *, mount point) */
 	uint8_t p[SLOT_PARAM_SIZE];
-	if (!slot_read(A0, p)) { RET(0x80100641u); return; }   /* SLOT_NOT_FOUND */
+	if (!slot_read(A0, p, NULL)) { RET(0x80100641u); return; }   /* SLOT_NOT_FOUND */
 	if (A1) memcpy(G(A1), p, SLOT_PARAM_SIZE);
 	RET(0);
 }
@@ -125,7 +179,7 @@ static void h_save_slot_search(Cpu *c) {
 	typedef struct { uint32_t id, status; int32_t user, kb; uint8_t when[12]; } Hit;
 	enum { MAXHIT = 256 }; Hit hit[MAXHIT]; uint32_t n = 0;
 	for (uint32_t id = from; id < from + range && id < from + 4096u && n < MAXHIT; id++) {
-		uint8_t p[SLOT_PARAM_SIZE]; const int exists = slot_read(id, p);
+		uint8_t p[SLOT_PARAM_SIZE]; const int exists = slot_read(id, p, NULL);
 		if (exists != (type == 0)) continue;
 		Hit h = { id, 0, 0, 0, {0} };
 		if (exists) { memcpy(&h.status, p, 4); memcpy(&h.user, p + 0x304, 4); memcpy(&h.kb, p + 0x308, 4); for (int k = 0; k < 6; k++) { h.when[2 * k] = p[0x30c + 2 * k + 1]; h.when[2 * k + 1] = p[0x30c + 2 * k]; } }   /* (the date's halves big end first: compares in order) */
@@ -164,7 +218,7 @@ static void h_save_data_save(Cpu *c) {
 		close(fd);
 		fprintf(stderr, "    save %s: %u bytes at %llu\n", path ? (char *)G(path) : "", size, (unsigned long long)off);
 	}
-	if (A0) slot_write(RD32(A0), RD32(A0 + 4));   /* the slot: created or updated, its param replaced when one is given */
+	if (A0 && slot_write(RD32(A0), RD32(A0 + 4)) != 0) { RET(0x80100600u); return; }
 	if (STK(0)) WR32(STK(0), 0);
 	RET(0);
 }
@@ -268,9 +322,9 @@ static void slot_text(const uint8_t *s, size_t bytes, char *out, size_t n) {
  * SceAppUtilSaveDataSlotEmptyParam, title +0). An empty slot the game offers no such row for isn't
  * listed (the console's list) */
 static void sd_add_row(uint32_t id, uint32_t empty) {
-	uint8_t p[SLOT_PARAM_SIZE]; SaveDlgRow *r = &sd.rows[sd.nrows];
+	uint8_t p[SLOT_PARAM_SIZE]; SaveDlgRow *r = &sd.rows[sd.nrows]; time_t modified;
 	memset(r, 0, sizeof *r); r->id = id;
-	if ((r->exists = slot_read(id, p))) {
+	if ((r->exists = slot_read(id, p, &modified))) {
 		slot_text(p + 0x4, 64, r->title, sizeof r->title);
 		slot_text(p + 0x44, 128, r->sub, sizeof r->sub);
 		const uint8_t *d = p + 0xc4; while (*d == '\n' || *d == '\r') d++;   /* (Uncharted's detail starts with a line break) */
@@ -279,8 +333,7 @@ static void sd_add_row(uint32_t id, uint32_t empty) {
 		uint16_t t[6]; memcpy(t, p + 0x30c, sizeof t);
 		if (t[0]) snprintf(r->date, sizeof r->date, "%04u-%02u-%02u %02u:%02u", t[0], t[1], t[2], t[3], t[4]);
 		else {   /* a marker from before slots kept their param: the file's own time */
-			char m[1024]; struct stat st; slot_marker(id, m, sizeof m);
-			if (!stat(m, &st)) { struct tm tm; localtime_r(&st.st_mtime, &tm); strftime(r->date, sizeof r->date, "%Y-%m-%d %H:%M", &tm); }
+			struct tm tm; if (localtime_r(&modified, &tm)) strftime(r->date, sizeof r->date, "%Y-%m-%d %H:%M", &tm);
 		}
 	} else {
 		if (!empty) return;
@@ -440,7 +493,7 @@ static void h_save_dlg_result(Cpu *c) {
 		WR32(A0, sd.mode); WR32(A0 + 4, sd.result); WR32(A0 + 8, sd.button); WR32(A0 + 0xc, sd.slot); WR32(A0 + 0x14, sd.userdata);
 		uint32_t si = RD32(A0 + 0x10);
 		if (si) {
-			uint8_t p[SLOT_PARAM_SIZE]; int ex = sd.slot < 256 && slot_read(sd.slot, p);
+			uint8_t p[SLOT_PARAM_SIZE]; int ex = sd.slot < 256 && slot_read(sd.slot, p, NULL);
 			WR32(si, ex); uint32_t sp = RD32(si + 4);
 			if (sp && ex) memcpy(G(sp), p, SLOT_PARAM_SIZE);
 		}

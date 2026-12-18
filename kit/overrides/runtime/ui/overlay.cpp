@@ -52,6 +52,9 @@
 #include "savedlg.h"
 #include "ui_theme.h"
 #include "languages.h"
+#include "menu_languages.h"
+#include "menu_font.inc"
+#include <string>
 #define STBI_NO_STDIO
 #include "third_party/stb/stb_image.h"   /* (its implementation: runtime/media/jpeg.c) */
 #include "prompts_png.h"                 /* third_party/kenney-prompts/prompts.png as bytes (runtime/build.py writes it) */
@@ -110,6 +113,7 @@ double settings_float(const char *key, double def);
 void settings_set_int(const char *key, int v);
 void settings_set_float(const char *key, double v);
 void settings_set_str(const char *key, const char *v);
+void settings_set_own(const char *key, const char *v);
 const char *settings_str(const char *key, const char *def, char *buf, int bufsize);
 void settings_save(void);
 }
@@ -145,6 +149,52 @@ static std::atomic<bool> g_quit_card;             /* the quit card is (overlay_q
 static std::atomic<int> g_layout_ask, g_layout_answer;   /* the layout card: asked, and its answer (1 touch, 2 PS TV) */
 static bool g_layout_card, g_layout_remember;
 
+static int g_menu_language = menu_languages::English;
+extern "C" const char *hearts_menu_text(const char *key) { return menu_languages::text(g_menu_language, key); }
+static const char *tr(const char *key) { return hearts_menu_text(key); }
+
+/* Keep ImGui IDs stable when the label changes language. */
+static std::string menu_id(const char *key) {
+	if (std::strstr(key, "###")) return key;
+	const std::string_view text(key);
+	std::string visible(text.substr(0, text.find("##")));
+	return std::string(tr(visible.c_str())) + "###" + key;
+}
+static void menu_row(const char *title, const char *description = nullptr) { ui::row(tr(title), tr(description)); }
+template <size_t N> static bool menu_segmented(const char *const (&names)[N], int count, int *value) {
+	if (count <= 0) return false;
+	std::string widgets[N];
+	const char *labels[N];
+	float width = 0;
+	for (int i = 0; i < count; i++) {
+		widgets[i] = menu_id(names[i]); labels[i] = widgets[i].c_str();
+		width += ImGui::CalcTextSize(labels[i], nullptr, true).x + 2 * ImGui::GetStyle().FramePadding.x;
+	}
+	width += (count - 1) * ImGui::GetStyle().ItemSpacing.x * 0.25f;
+	if (width <= ImGui::GetContentRegionAvail().x) return ui::segmented(labels, count, value);
+	const int selected_index = *value >= 0 && *value < count ? *value : 0;
+	const std::string_view selected(names[selected_index]);
+	const std::string current(selected.substr(0, selected.find("##")));
+	ImGui::PushID(names[0]);
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	bool changed = false;
+	if (ImGui::BeginCombo("##options", tr(current.c_str()))) {
+		for (int i = 0; i < count; i++) if (ImGui::Selectable(labels[i], *value == i) && *value != i) { *value = i; changed = true; }
+		ImGui::EndCombo();
+	}
+	ImGui::PopID();
+	return changed;
+}
+static bool menu_toggle(const char *id, bool *on) {
+	ImGui::PushID(id);
+	static const char *const labels[] = {"Off", "On"};
+	int value = *on ? 1 : 0;
+	const bool changed = menu_segmented(labels, 2, &value);
+	ImGui::PopID();
+	if (changed) *on = value != 0;
+	return changed;
+}
+
 int overlay_init(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUTextureFormat color_fmt) {
 	if (!device) return 0;
 	if (g_ctx) return 1;   /* window.c calls this once at start-up; a repeat (shouldn't happen) is harmless */
@@ -156,6 +206,12 @@ int overlay_init(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUTextureFormat
 	/* (keyboard/gamepad navigation: set per frame in render_frame -- on with the full menu only) */
 	ui::load_system_font(io);   /* an explicit face: without one, ImGui 1.92's own automatic choice (vector vs. bitmap)
 		depends on a DPI scale the headless path never sets, and picks a degenerate (zero-size) one */
+	ImFontConfig japanese;
+	japanese.MergeMode = true;
+	japanese.FontDataOwnedByAtlas = false;
+	io.Fonts->AddFontFromMemoryTTF(const_cast<char *>(hearts_menu_font), sizeof hearts_menu_font - 1, 0.0f, &japanese);
+	char locale[8]; settings_str("menu_language", "en", locale, sizeof locale);
+	g_menu_language = menu_languages::from_code(locale);
 	ui::apply(15.0f, 1.0f);     /* the launcher's look (ui_theme.h), a point smaller: the menu sits over a 960x544 game */
 	g_has_window = window != nullptr; g_window = window;
 	if (g_has_window && !ImGui_ImplSDL3_InitForSDLGPU(window)) { ImGui::DestroyContext(g_ctx); g_ctx = nullptr; return 0; }
@@ -217,7 +273,7 @@ int overlay_quit_confirm(void) {   /* (window.c, on a request to close the windo
 }
 /* quitting a game the launcher started (ATIV_LAUNCHER, hub.cpp) returns to the launcher's library, which comes to the
  * front: the button says so */
-static const char *quit_label(void) { return std::getenv("ATIV_LAUNCHER") ? "Back to the library" : "Quit game"; }
+static const char *quit_label(void) { return tr(std::getenv("ATIV_LAUNCHER") ? "Back to the library" : "Quit game"); }
 int overlay_wants_capture(void) { return g_want_capture.exchange(false); }
 
 extern "C" { int window_kb_count(void); const char *window_kb_label(int i); const char *window_kb_key_name(int i);
@@ -241,7 +297,7 @@ void overlay_process_event(const SDL_Event *event) {
 		}
 		if (in != -9 && pb_input_valid(in)) {
 			const int other = window_pad_bind(g_prebind, in); g_prebind_end = 2;
-			if (other >= 0) std::snprintf(g_bind_note, sizeof g_bind_note, "%s was on that button and is now unbound.", pad_action_label(other));
+			if (other >= 0) std::snprintf(g_bind_note, sizeof g_bind_note, tr("%s was on that button and is now unbound."), tr(pad_action_label(other)));
 			else g_bind_note[0] = 0;
 			return;
 		}
@@ -322,7 +378,7 @@ static void slider_row(const char *id, float *v, float lo, float hi, const char 
 }
 /* Local window and menu sizing. */
 static void display_local_rows(void) {
-	ui::row("Window size", "The game window's size. Custom takes any width and height.");
+	menu_row("Window size", "The game window's size. Custom takes any width and height.");
 	{	struct Sz { int w, h; const char *name; };
 		static const Sz presets[] = {{960, 544, "Vita 1\u00d7"}, {1280, 720, "720p"}, {1600, 900, "900p"}, {1920, 1080, "1080p"}, {1920, 1088, "Vita 2\u00d7"},
 			{2560, 1440, "1440p"}, {2880, 1632, "Vita 3\u00d7"}, {3200, 1800, "1800p"}, {3840, 2160, "4K"}};
@@ -332,20 +388,20 @@ static void display_local_rows(void) {
 		if (!cw) { cw = ww > 0 ? ww : 1280; ch = wh > 0 ? wh : 720; }
 		int cur = -1; for (int i = 0; i < np; i++) if (presets[i].w == ww && presets[i].h == wh) cur = i;
 		char preview[64];
-		if (custom) std::snprintf(preview, sizeof preview, "Custom");
+		if (custom) std::snprintf(preview, sizeof preview, "%s", tr("Custom"));
 		else if (cur >= 0) std::snprintf(preview, sizeof preview, "%d \u00d7 %d  (%s)", ww, wh, presets[cur].name);
 		else std::snprintf(preview, sizeof preview, "%d \u00d7 %d", ww, wh);
 		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
 		if (ImGui::BeginCombo("##winsize", preview)) {
 			for (int i = 0; i < np; i++) {
 				const bool fits = !aw || (presets[i].w <= aw && presets[i].h <= ah);
-				char l[64]; std::snprintf(l, sizeof l, "%d \u00d7 %d  (%s)%s", presets[i].w, presets[i].h, presets[i].name, fits ? "" : "  - larger than the screen");
+				char l[160]; std::snprintf(l, sizeof l, "%d \u00d7 %d  (%s)%s", presets[i].w, presets[i].h, presets[i].name, fits ? "" : tr("  - larger than the screen"));
 				ImGui::BeginDisabled(!fits);
 				if (ImGui::Selectable(l, !custom && cur == i)) { custom = false; window_set_size(presets[i].w, presets[i].h); }
 				ImGui::EndDisabled();
 			}
 			ImGui::Separator();
-			if (ImGui::Selectable("Custom\u2026", custom)) { custom = true; cw = ww; ch = wh; }
+			if (ImGui::Selectable(menu_id("Custom\u2026").c_str(), custom)) { custom = true; cw = ww; ch = wh; }
 			ImGui::EndCombo();
 		}
 		if (custom) {
@@ -353,56 +409,66 @@ static void display_local_rows(void) {
 			ImGui::SetNextItemWidth(fw); ImGui::InputInt("##cw", &cw, 0, 0); ImGui::SameLine(); ImGui::TextUnformatted("\u00d7"); ImGui::SameLine();
 			ImGui::SetNextItemWidth(fw); ImGui::InputInt("##ch", &ch, 0, 0); ImGui::SameLine();
 			if (cw < 320) cw = 320; if (ch < 180) ch = 180; if (cw > 16384) cw = 16384; if (ch > 16384) ch = 16384;
-			if (ui::primary_button("Apply##ws")) { window_set_size(cw, ch); custom = false; }
-			if (aw && (cw > aw || ch > ah)) ImGui::TextColored(ui::warn, "Larger than this screen's usable %d \u00d7 %d.", aw, ah);
-		} else if (window_get_fullscreen()) ImGui::TextDisabled("Fullscreen now: a size here leaves fullscreen.");
+			if (ui::primary_button(menu_id("Apply##ws").c_str())) { window_set_size(cw, ch); custom = false; }
+			if (aw && (cw > aw || ch > ah)) ImGui::TextColored(ui::warn, tr("Larger than this screen's usable %d \u00d7 %d."), aw, ah);
+		} else if (window_get_fullscreen()) ImGui::TextDisabled(tr("Fullscreen now: a size here leaves fullscreen."));
 	}
-	ui::row("Menu size", "This menu, its dialogs and the stats. Automatic grows them with the window.");
+	menu_row("Menu size", "This menu, its dialogs and the stats. Automatic grows them with the window.");
 	{	static const int pct[6] = {0, 100, 125, 150, 175, 200}; static const char *const names[6] = {"Auto##uis", "100%##uis", "125%##uis", "150%##uis", "175%##uis", "200%##uis"};
 		int v = 0; for (int i = 0; i < 6; i++) if (pct[i] == g_ui_scale_pref) v = i;
-		if (ui::segmented(names, 6, &v)) { g_ui_scale_pref = pct[v]; settings_set_int("ui_scale", pct[v]); settings_save(); }
+		if (menu_segmented(names, 6, &v)) { g_ui_scale_pref = pct[v]; settings_set_int("ui_scale", pct[v]); settings_save(); }
+	}
+}
+static void menu_language_row(void) {
+	menu_row("Menu language", "Changes the Recomp menu immediately.");
+	int locale = g_menu_language;
+	if (ui::choice("##menu_language", menu_languages::names, menu_languages::Count, &locale)) {
+		g_menu_language = locale;
+		settings_set_own("menu_language", menu_languages::codes[locale]);
+		settings_save();
 	}
 }
 static void page_display(void) {
 	if (!ui::rows_begin("display")) return;
-	ui::row("Resolution", "The game drawn at a multiple of the Vita's 960 × 544. Higher is sharper; 4× and up want a fast GPU.");
+	menu_language_row();
+	menu_row("Resolution", "The game drawn at a multiple of the Vita's 960 × 544. Higher is sharper; 4× and up want a fast GPU.");
 	{	int rs = gfx_gpu_render_scale_wanted(), mx = gfx_gpu_render_scale_max(), v = rs - 1;   /* (a pick shows at once: it applies at the game's next scene) */
 		static char names[8][16]; const char *labels[8];
 		for (int n = 1; n <= mx && n <= 8; n++) { std::snprintf(names[n - 1], sizeof names[0], "%d×##rs", n); labels[n - 1] = names[n - 1]; }
-		if (ui::segmented(labels, mx < 8 ? mx : 8, &v)) gfx_gpu_render_scale_request(v + 1);
+		if (menu_segmented(labels, mx < 8 ? mx : 8, &v)) gfx_gpu_render_scale_request(v + 1);
 		char b[48]; scale_label(b, sizeof b, rs);
 		ImGui::TextDisabled("%s", b + 5);
 		int mw = scale_for_window();
-		if (mw && mw != rs) { ImGui::SameLine(); char l[40]; std::snprintf(l, sizeof l, "Match the window (%d×)", mw); if (ImGui::TextLink(l)) gfx_gpu_render_scale_request(mw); }
+		if (mw && mw != rs) { ImGui::SameLine(); char l[40]; std::snprintf(l, sizeof l, tr("Match the window (%d×)"), mw); if (ImGui::TextLink(l)) gfx_gpu_render_scale_request(mw); }
 	}
 	display_local_rows();
-	ui::row("Picture fit", "How the picture fills the window.");
-	{ int am = window_get_aspect(); if (ui::segmented(g_aspect_names, 3, &am)) window_set_aspect(am); }
-	ui::row("Widescreen", window_aspect_supported() ? "Shows more of the game at the sides." : "This game has no widescreen support yet.");
+	menu_row("Picture fit", "How the picture fills the window.");
+	{ int am = window_get_aspect(); if (menu_segmented(g_aspect_names, 3, &am)) window_set_aspect(am); }
+	menu_row("Widescreen", window_aspect_supported() ? "Shows more of the game at the sides." : "This game has no widescreen support yet.");
 	{	static const char *const ids[4] = {"native", "21:9", "32:9", "window"}, *const names[4] = {"Off##ar", "21:9##ar", "32:9##ar", "Window##ar"};
 		char cur[16]; settings_str("aspect_ratio", "native", cur, sizeof cur);
 		int v = 0; for (int i = 0; i < 4; i++) if (!strcmp(cur, ids[i])) v = i;
 		ImGui::BeginDisabled(!window_aspect_supported());
-		if (ui::segmented(names, 4, &v)) { settings_set_str("aspect_ratio", ids[v]); settings_save(); }
+		if (menu_segmented(names, 4, &v)) { settings_set_str("aspect_ratio", ids[v]); settings_save(); }
 		ImGui::EndDisabled();
 	}
 	if (gfx_gpu_hud_supported()) {
-		ui::row("HUD", "With widescreen on: the HUD at its own shape, at the screen's edges or in a 16:9 frame in the middle; or stretched to the width.");
+		menu_row("HUD", "With widescreen on: the HUD at its own shape, at the screen's edges or in a 16:9 frame in the middle; or stretched to the width.");
 		static const char *const ids[3] = {"edges", "16:9", "stretch"}, *const names[3] = {"Edges##hud", "16:9##hud", "Stretched##hud"};
 		char cur[16]; settings_str("hud_layout", "edges", cur, sizeof cur);
 		int v = 0; for (int i = 0; i < 3; i++) if (!strcmp(cur, ids[i])) v = i;
 		ImGui::BeginDisabled(!window_aspect_supported() || window_aspect_widen() < 1.01f);
-		if (ui::segmented(names, 3, &v)) { settings_set_str("hud_layout", ids[v]); settings_save(); }
+		if (menu_segmented(names, 3, &v)) { settings_set_str("hud_layout", ids[v]); settings_save(); }
 		ImGui::EndDisabled();
 	}
 	if (gfx_gpu_target_scale_supported()) {
-		ui::row("Full-resolution world", "The game draws its 3D world below the screen's resolution; on, at the full resolution. Sharper, at a GPU cost.");
-		{ bool on = settings_int("full_res_world", 1) != 0; if (ui::toggle("frw", &on)) { settings_set_int("full_res_world", on ? 1 : 0); settings_save(); } }
+		menu_row("Full-resolution world", "The game draws its 3D world below the screen's resolution; on, at the full resolution. Sharper, at a GPU cost.");
+		{ bool on = settings_int("full_res_world", 1) != 0; if (menu_toggle("frw", &on)) { settings_set_int("full_res_world", on ? 1 : 0); settings_save(); } }
 	}
 	if (gfx_gpu_ssao_supported()) {
-		ui::row("Ambient occlusion", "Soft shadows where surfaces meet: corners, crevices, under objects.");
-		{ bool on = settings_int("ssao", 1) != 0; if (ui::toggle("ssao", &on)) { settings_set_int("ssao", on ? 1 : 0); settings_save(); } }
-		ui::row("Occlusion strength");
+		menu_row("Ambient occlusion", "Soft shadows where surfaces meet: corners, crevices, under objects.");
+		{ bool on = settings_int("ssao", 1) != 0; if (menu_toggle("ssao", &on)) { settings_set_int("ssao", on ? 1 : 0); settings_save(); } }
+		menu_row("Occlusion strength");
 		{	float st = (float)settings_float("ssao_strength", 1.0) * 100.0f;
 			ImGui::BeginDisabled(settings_int("ssao", 1) == 0);
 			ImGui::SetNextItemWidth(-FLT_MIN);
@@ -410,65 +476,65 @@ static void page_display(void) {
 			ImGui::EndDisabled();
 		}
 	}
-	ui::row("Fullscreen");
-	{ bool fs = window_get_fullscreen() != 0; if (ui::toggle("fs", &fs)) window_set_fullscreen(fs ? 1 : 0); }
+	menu_row("Fullscreen");
+	{ bool fs = window_get_fullscreen() != 0; if (menu_toggle("fs", &fs)) window_set_fullscreen(fs ? 1 : 0); }
 	if (gfx_gpu_fsr_supported()) {   /* (this game's FSR is verified: the anti-aliasing is a choice) */
-		ui::row("Anti-aliasing", "Smooths jagged edges. FXAA: a light pass on the finished frame. FSR 3.1 (experimental): AMD's temporal anti-aliasing on the 3D world, steadier and cleaner, at a GPU cost; some surfaces may still shimmer.");
+		menu_row("Anti-aliasing", "Smooths jagged edges. FXAA: a light pass on the finished frame. FSR 3.1 (experimental): AMD's temporal anti-aliasing on the 3D world, steadier and cleaner, at a GPU cost; some surfaces may still shimmer.");
 		static const char *const names[3] = {"Off##aam", "FXAA##aam", "FSR 3.1 (experimental)##aam"};
 		int v = settings_int("fsr", 0) ? 2 : settings_int("post_aa", 1) ? 1 : 0;
-		if (ui::segmented(names, 3, &v)) { settings_set_int("fsr", v == 2); settings_set_int("post_aa", v == 1); settings_save(); }
+		if (menu_segmented(names, 3, &v)) { settings_set_int("fsr", v == 2); settings_set_int("post_aa", v == 1); settings_save(); }
 		if (v == 2) {   /* local: FSR 3.1 as an upscaler -- the 3D world drawn below the render scale, FSR brings it up to it */
-			ui::row("FSR upscaling", "With FSR 3.1 on: the 3D world drawn at a lower internal resolution and rebuilt by FSR from several frames. Quality: 1.5x per side; Performance: 2x. Needs a resolution of 2x or more.");
+			menu_row("FSR upscaling", "With FSR 3.1 on: the 3D world drawn at a lower internal resolution and rebuilt by FSR from several frames. Quality: 1.5x per side; Performance: 2x. Needs a resolution of 2x or more.");
 			static const char *const un[3] = {"Off (native AA)##fsru", "Quality##fsru", "Performance##fsru"};
 			int m = gfx_gpu_fsr_upscale_mode();
-			if (ui::segmented(un, 3, &m)) { gfx_gpu_fsr_upscale_set(m); settings_set_int("fsr_upscale", m); settings_save(); }
+			if (menu_segmented(un, 3, &m)) { gfx_gpu_fsr_upscale_set(m); settings_set_int("fsr_upscale", m); settings_save(); }
 			const int rs = gfx_gpu_render_scale_wanted(), is = gfx_gpu_fsr_internal_scale(rs, m);
-			if (m && !is) ImGui::TextColored(ui::warn, "Raise Resolution to 2\u00d7 or more to upscale.");
-			else if (m) ImGui::TextDisabled("3D at %d \u00d7 %d, FSR to %d \u00d7 %d", 960 * is, 544 * is, 960 * rs, 544 * rs);
+			if (m && !is) ImGui::TextColored(ui::warn, tr("Raise Resolution to 2\u00d7 or more to upscale."));
+			else if (m) ImGui::TextDisabled(tr("3D at %d \u00d7 %d, FSR to %d \u00d7 %d"), 960 * is, 544 * is, 960 * rs, 544 * rs);
 		}
 	} else {
-		ui::row("Anti-aliasing", "Smooths jagged edges (FXAA).");
-		{ bool aa = settings_int("post_aa", 1) != 0; if (ui::toggle("aa", &aa)) { settings_set_int("post_aa", aa ? 1 : 0); settings_save(); } }
+		menu_row("Anti-aliasing", "Smooths jagged edges (FXAA).");
+		{ bool aa = settings_int("post_aa", 1) != 0; if (menu_toggle("aa", &aa)) { settings_set_int("post_aa", aa ? 1 : 0); settings_save(); } }
 	}
 	{	/* local: texture packs, Vita3K's folders and names (texrepl.c) */
 		char imp[512], ex[512]; texrepl_folders(imp, ex, sizeof imp);
 		unsigned na, ne, nr; texrepl_counts(&na, &ne, &nr);
-		ui::row("Custom textures", "Draws the textures in the import folder (a Vita3K texture pack for this game works as it is) instead of the game's.");
-		{ bool on = settings_int("custom_textures", 0) != 0; if (ui::toggle("ctex", &on)) { settings_set_int("custom_textures", on ? 1 : 0); settings_save(); texrepl_request_reload(); } }
-		if (settings_int("custom_textures", 0)) ImGui::TextDisabled("%s: %u files, %u textures replaced", imp, na, nr);
-		ui::row("Export textures", "Saves every texture the game draws as a PNG named as Vita3K names it, to edit and put in the import folder.");
+		menu_row("Custom textures", "Draws the textures in the import folder (a Vita3K texture pack for this game works as it is) instead of the game's.");
+		{ bool on = settings_int("custom_textures", 0) != 0; if (menu_toggle("ctex", &on)) { settings_set_int("custom_textures", on ? 1 : 0); settings_save(); texrepl_request_reload(); } }
+		if (settings_int("custom_textures", 0)) ImGui::TextDisabled(tr("%s: %u files, %u textures replaced"), imp, na, nr);
+		menu_row("Export textures", "Saves every texture the game draws as a PNG named as Vita3K names it, to edit and put in the import folder.");
 		{	static const char *const names[2] = {"Off##etx", "PNG##etx"}; int v = settings_int("export_textures", 0) != 0;
-			if (ui::segmented(names, 2, &v)) { settings_set_int("export_textures", v); settings_save(); texrepl_request_reload(); }
-			if (v) ImGui::TextDisabled("%s: %u textures", ex, ne);
+			if (menu_segmented(names, 2, &v)) { settings_set_int("export_textures", v); settings_save(); texrepl_request_reload(); }
+			if (v) ImGui::TextDisabled(tr("%s: %u textures"), ex, ne);
 		}
 	}
-	ui::row("Sharpening", "Brings back detail lost to scaling and anti-aliasing.");
+	menu_row("Sharpening", "Brings back detail lost to scaling and anti-aliasing.");
 	{	float sh = (float)settings_float("sharpen", 0.35) * 100.0f;
 		ImGui::SetNextItemWidth(-FLT_MIN);
-		if (ImGui::SliderFloat("##sharp", &sh, 0.0f, 100.0f, sh <= 0.0f ? "Off" : "%.0f%%")) { settings_set_float("sharpen", sh / 100.0f); settings_save(); }
+		if (ImGui::SliderFloat("##sharp", &sh, 0.0f, 100.0f, sh <= 0.0f ? tr("Off") : "%.0f%%")) { settings_set_float("sharpen", sh / 100.0f); settings_save(); }
 	}
 
-	ui::row("Texture filtering", "Keeps textures crisp when seen at an angle.");
+	menu_row("Texture filtering", "Keeps textures crisp when seen at an angle.");
 	{	static const int an[5] = {1, 2, 4, 8, 16}; static const char *const names[5] = {"Off##af", "2×##af", "4×##af", "8×##af", "16×##af"};
 		int cur = settings_int("anisotropy", 16), v = 4; for (int i = 0; i < 5; i++) if (an[i] == cur) v = i;
-		if (ui::segmented(names, 5, &v)) { settings_set_int("anisotropy", an[v]); settings_save(); }
+		if (menu_segmented(names, 5, &v)) { settings_set_int("anisotropy", an[v]); settings_save(); }
 	}
-	ui::row("Shadow edges", "How soft the edges of shadows are.");
+	menu_row("Shadow edges", "How soft the edges of shadows are.");
 	{	static const char *const names[3] = {"Original##sf", "Soft##sf", "Softer##sf"}; int v = settings_int("shadow_filter", 1);
-		if (ui::segmented(names, 3, &v)) { settings_set_int("shadow_filter", v); settings_save(); }
+		if (menu_segmented(names, 3, &v)) { settings_set_int("shadow_filter", v); settings_save(); }
 	}
 	ui::rows_end();
 }
 static void page_performance(void) {
 	if (!ui::rows_begin("perf")) return;
-	ui::row("On-screen stats", "Frame rate and timings drawn over the game.");
-	{ static const char *const names[3] = {"Off##osd", "FPS##osd", "Full##osd"}; int lvl = metrics_osd_level(); if (ui::segmented(names, 3, &lvl)) set_osd(lvl); }
-	ui::row("Stats size", "The on-screen stats' text, beside the menu's own size.");
+	menu_row("On-screen stats", "Frame rate and timings drawn over the game.");
+	{ static const char *const names[3] = {"Off##osd", "FPS##osd", "Full##osd"}; int lvl = metrics_osd_level(); if (menu_segmented(names, 3, &lvl)) set_osd(lvl); }
+	menu_row("Stats size", "The on-screen stats' text, beside the menu's own size.");
 	{	static const float sz[3] = {0.8f, 1.0f, 1.25f}; static const char *const names[3] = {"Small##osz", "Medium##osz", "Large##osz"};
 		const float cur = hud_size(); int v = cur < 0.9f ? 0 : cur > 1.1f ? 2 : 1;
-		if (ui::segmented(names, 3, &v)) { g_hud_size = sz[v]; settings_set_float("osd_size", sz[v]); settings_save(); }
+		if (menu_segmented(names, 3, &v)) { g_hud_size = sz[v]; settings_set_float("osd_size", sz[v]); settings_save(); }
 	}
-	ui::row("Fast-forward speed", "Target speed when fast-forward is on. Change its toggle in Shortcuts.");
+	menu_row("Fast-forward speed", "Target speed when fast-forward is on. Change its toggle in Shortcuts.");
 	int speed = fast_forward_target(settings_int("fast_forward_percent", FAST_FORWARD_DEFAULT));
 	ImGui::SetNextItemWidth(-FLT_MIN);
 	if (ImGui::SliderInt("##ffspeed", &speed, FAST_FORWARD_MIN, FAST_FORWARD_MAX, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
@@ -476,7 +542,7 @@ static void page_performance(void) {
 		if (display_speed_percent() > 100) display_set_speed_percent(speed);
 	}
 	if (ImGui::IsItemDeactivatedAfterEdit()) settings_save();
-	ui::row("Frame rate now");
+	menu_row("Frame rate now");
 	{ char b[48]; std::snprintf(b, sizeof b, "%.0f fps", metrics_fps());
 	  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.6f); ImGui::TextUnformatted(b); ImGui::PopFont(); }
 	ui::rows_end();
@@ -487,69 +553,71 @@ static void page_audio(void) {
 	{	static const char *labels[1 + game_language_count]; static int keys[1 + game_language_count], n = -1;   /* (the languages the game was checked in) */
 		if (n < 0) { n = 1; labels[0] = "Automatic (English)"; keys[0] = -1; for (int i = 0; i < game_language_count; i++) if (game_language_allowed(game_languages[i].key)) { labels[n] = game_languages[i].label; keys[n++] = i; } }
 		if (n > 1) {
-			ui::row("Language", "The languages this game has been checked in. Applies the next time the game starts.");
+			menu_row("Language", "The languages this game has been checked in. Applies the next time the game starts.");
 			char cur[32]; settings_str("game_language", "auto", cur, sizeof cur);
 			int v = 0; for (int k = 1; k < n; k++) if (!strcmp(cur, game_languages[keys[k]].key)) v = k;
-			if (ui::choice("##lang", labels, n, &v)) { settings_set_str("game_language", v ? game_languages[keys[v]].key : "auto"); settings_save(); }
+			const char *translated[1 + game_language_count];
+			for (int i = 0; i < n; i++) translated[i] = tr(labels[i]);
+			if (ui::choice("##lang", translated, n, &v)) { settings_set_str("game_language", v ? game_languages[keys[v]].key : "auto"); settings_save(); }
 		}
 	}
 	if (game_option("fov")) {
-		ui::row("Field of view", "A wider view. 1.00× is the game's own.");
+		menu_row("Field of view", "A wider view. 1.00× is the game's own.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##fov", &P.fov, 0.75f, 1.5f, "%.2f×")) set_fov(P.fov);
 	}
 	if (game_option("view_distance")) {
-		ui::row("View distance", "How far fading scenery reaches. 1.00× is the game's own.");
+		menu_row("View distance", "How far fading scenery reaches. 1.00× is the game's own.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##view", &P.view, 1.0f, 3.0f, "%.2f×")) set_view(P.view);
 	}
 	if (game_option("scenery_detail")) {
-		ui::row("Scenery detail", "How far small scenery details stay visible. 1.00× is the game's own; walls and buildings keep the game's own detail switching.");
+		menu_row("Scenery detail", "How far small scenery details stay visible. 1.00× is the game's own; walls and buildings keep the game's own detail switching.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##scen", &P.scen, 1.0f, 8.0f, "%.1f×")) set_scen(P.scen);
 	}
 	if (game_option("character_detail")) {
-		ui::row("Character detail", "How far characters and props keep their full detail. 1.00× is the game's own.");
+		menu_row("Character detail", "How far characters and props keep their full detail. 1.00× is the game's own.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##chr", &P.chr, 1.0f, 8.0f, "%.1f×")) set_chr(P.chr);
 	}
 	if (display_pstv_looked()) {   /* (display.c's PS TV mode: a game with a PS TV layout of its own) */
-		ui::row("Controller layout", "How the touch screen's actions are done, chosen as the game starts and kept until you quit. Standard: the game as on a handheld, with keyboard, mouse or a controller (its touch cursor). PS TV: the game's own PS TV layout, every action on buttons and sticks, a controller only. Ask: a choice at each start while a controller is connected, Standard otherwise. Applies the next time the game starts.");
+		menu_row("Controller layout", "How the touch screen's actions are done, chosen as the game starts and kept until you quit. Standard: the game as on a handheld, with keyboard, mouse or a controller (its touch cursor). PS TV: the game's own PS TV layout, every action on buttons and sticks, a controller only. Ask: a choice at each start while a controller is connected, Standard otherwise. Applies the next time the game starts.");
 		static const char *const names[3] = {"Ask at start##cl", "Standard##cl", "PS TV##cl"};
 		int v = settings_int("controller_layout", 0); if (v < 0 || v > 2) v = 0;   /* (the setting's values: 0 ask, 1 standard (touch), 2 PS TV) */
-		if (ui::segmented(names, 3, &v)) { settings_set_int("controller_layout", v); settings_save(); }
+		if (menu_segmented(names, 3, &v)) { settings_set_int("controller_layout", v); settings_save(); }
 	}
 	if (game_option("online")) {
-		ui::row("Play online", "The game's online modes with other Project Nativ players, on your network and over the internet. They see your online name and your computer's IP address, as in any peer-to-peer game. While it's on, the game looks for other players from the moment it starts (on your network, and through the public BitTorrent DHT, which lists your IP address), not only in its multiplayer menus. Applies the next time the game starts.");
-		if (net_online_needs()) { char t[128]; snprintf(t, sizeof t, "Needs update %s: this copy is another version, and rooms only match their own. Add the update in the launcher.", net_online_needs()); ImGui::TextWrapped("%s", t); }
-		else { bool on = settings_int("online", 1) != 0; if (ui::toggle("online", &on)) { settings_set_int("online", on ? 1 : 0); settings_save(); } }
+		menu_row("Play online", "The game's online modes with other Project Nativ players, on your network and over the internet. They see your online name and your computer's IP address, as in any peer-to-peer game. While it's on, the game looks for other players from the moment it starts (on your network, and through the public BitTorrent DHT, which lists your IP address), not only in its multiplayer menus. Applies the next time the game starts.");
+		if (net_online_needs()) { char t[128]; snprintf(t, sizeof t, tr("Needs update %s: this copy is another version, and rooms only match their own. Add the update in the launcher."), net_online_needs()); ImGui::TextWrapped("%s", t); }
+		else { bool on = settings_int("online", 1) != 0; if (menu_toggle("online", &on)) { settings_set_int("online", on ? 1 : 0); settings_save(); } }
 		if (net_online()) {   /* how it stands (status.c), every half second */
 			static OnlineStatus st; static double at = -1; const double now = ImGui::GetTime();
 			if (at < 0 || now - at > 0.5) { online_status(&st); at = now; }
 			char a[160], b[160], c2[160];
-			if (!st.started) { snprintf(a, sizeof a, "Starts when the game goes online"); b[0] = c2[0] = 0; }
+			if (!st.started) { snprintf(a, sizeof a, tr("Starts when the game goes online")); b[0] = c2[0] = 0; }
 			else {
-				if (st.linked) snprintf(a, sizeof a, "Linked with %d other %s", st.linked, st.linked == 1 ? "copy" : "copies"); else snprintf(a, sizeof a, "Looking for other players");
-				snprintf(b, sizeof b, "%d %s open%s", st.rooms_heard + st.rooms_mine, st.rooms_heard + st.rooms_mine == 1 ? "room" : "rooms", st.rooms_mine ? " (yours among them)" : "");
-				if (!st.port) snprintf(c2, sizeof c2, "Your network only (online_overlay is off)");
-				else if (st.pub[0]) snprintf(c2, sizeof c2, "On the internet as %s (%d DHT nodes)", st.pub, st.dht_nodes);
-				else snprintf(c2, sizeof c2, st.dht_nodes ? "Reaching the internet (%d DHT nodes)" : "Reaching the internet", st.dht_nodes);
+				if (st.linked) snprintf(a, sizeof a, tr("Linked with %d other %s"), st.linked, st.linked == 1 ? tr("copy") : tr("copies")); else snprintf(a, sizeof a, tr("Looking for other players"));
+				snprintf(b, sizeof b, tr("%d %s open%s"), st.rooms_heard + st.rooms_mine, st.rooms_heard + st.rooms_mine == 1 ? tr("room") : tr("rooms"), st.rooms_mine ? tr(" (yours among them)") : "");
+				if (!st.port) snprintf(c2, sizeof c2, tr("Your network only (online_overlay is off)"));
+				else if (st.pub[0]) snprintf(c2, sizeof c2, tr("On the internet as %s (%d DHT nodes)"), st.pub, st.dht_nodes);
+				else snprintf(c2, sizeof c2, st.dht_nodes ? tr("Reaching the internet (%d DHT nodes)") : tr("Reaching the internet"), st.dht_nodes);
 			}
-			ui::row("Online now", st.clash ? "Another player in this game has your online name: you get two digits after it from the next start." : nullptr);
+			menu_row("Online now", st.clash ? "Another player in this game has your online name: you get two digits after it from the next start." : nullptr);
 			ImGui::TextUnformatted(a); if (b[0]) { ImGui::PushStyleColor(ImGuiCol_Text, ui::muted); ImGui::TextUnformatted(b); ImGui::TextUnformatted(c2); ImGui::PopStyleColor(); }
 		}
 		static char oid[32], srv[128]; static int loaded;
 		if (!loaded) { loaded = 1; settings_str("online_id", "", oid, sizeof oid); for (const char *tag : {"ntv_", "nativ_", "ativ_"}) if (!strncasecmp(oid, tag, strlen(tag))) { memmove(oid, oid + strlen(tag), strlen(oid) - strlen(tag) + 1); break; } oid[10] = 0; settings_str("private_server", "", srv, sizeof srv); }
-		ui::row("Online name", "Others see ntv_ and your name: up to 10 letters, digits, '-' or '_'. Empty: a tag of your own. Applies the next time the game starts.");
+		menu_row("Online name", "Others see ntv_ and your name: up to 10 letters, digits, '-' or '_'. Empty: a tag of your own. Applies the next time the game starts.");
 		{	ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("ntv_"); ImGui::SameLine(0, 0);
 			ImGui::SetNextItemWidth(-FLT_MIN); ImGui::InputText("##oid", oid, 11);
 			int ok = 1, n = (int)strlen(oid);
 			for (int i = 0; i < n; i++) if (!isalnum((unsigned char)oid[i]) && oid[i] != '-' && oid[i] != '_') ok = 0;
 			if (ImGui::IsItemDeactivatedAfterEdit() && ok) { settings_set_str("online_id", oid); settings_save(); }
-			if (!ok) { ImGui::PushStyleColor(ImGuiCol_Text, ui::muted); ImGui::TextUnformatted("Not saved: letters, digits, '-' or '_' only"); ImGui::PopStyleColor(); }
+			if (!ok) { ImGui::PushStyleColor(ImGuiCol_Text, ui::muted); ImGui::TextUnformatted(tr("Not saved: letters, digits, '-' or '_' only")); ImGui::PopStyleColor(); }
 		}
 		if (game_option("private_server")) {   /* (a game whose online needs its makers' servers) */
-			ui::row("Private server", "The community server that stands in for the game's own (host, or host:port). Empty: the game's own, long offline.");
+			menu_row("Private server", "The community server that stands in for the game's own (host, or host:port). Empty: the game's own, long offline.");
 			ImGui::SetNextItemWidth(-FLT_MIN); ImGui::InputText("##srv", srv, sizeof srv); if (ImGui::IsItemDeactivatedAfterEdit()) { settings_set_str("private_server", srv); settings_save(); }
 		}
 	}
-	ui::row("Volume");
+	menu_row("Volume");
 	{ float pct = P.vol * 100.0f; ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##vol", &pct, 0.0f, 100.0f, "%.0f%%")) set_volume(pct / 100.0f); }
 	ui::rows_end();
 }
@@ -557,34 +625,34 @@ extern "C" int camera_light(void); extern "C" void camera_light_set(int on);
 static void section_label(const char *s) { ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f)); ImGui::PushStyleColor(ImGuiCol_Text, ui::accent); ImGui::TextUnformatted(s); ImGui::PopStyleColor(); }
 static void reference_table(const char *id, int (*count)(void), void (*row)(int, const char **, const char **, const char **)) {
 	if (!ImGui::BeginTable(id, 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
-	ImGui::TableSetupColumn("Action"); ImGui::TableSetupColumn("Keyboard and mouse"); ImGui::TableSetupColumn("Controller");
+	ImGui::TableSetupColumn(tr("Action")); ImGui::TableSetupColumn(tr("Keyboard and mouse")); ImGui::TableSetupColumn(tr("Controller"));
 	ImGui::PushStyleColor(ImGuiCol_Text, ui::muted); ImGui::TableHeadersRow(); ImGui::PopStyleColor();
 	for (int i = 0, n = count(); i < n; i++) {
 		const char *a, *k, *p; row(i, &a, &k, &p);
 		ImGui::TableNextRow();
-		ImGui::TableNextColumn(); ImGui::TextWrapped("%s", a);
-		ImGui::TableNextColumn(); ImGui::TextWrapped("%s", k);
+		ImGui::TableNextColumn(); ImGui::TextWrapped("%s", tr(a));
+		ImGui::TableNextColumn(); ImGui::TextWrapped("%s", tr(k));
 		ImGui::TableNextColumn(); ImGui::TextWrapped("%s", p);
 	}
 	ImGui::EndTable();
 }
 static void page_shortcuts(void) {
 	if (!hk_loaded) hk_settings(false);
-	ui::muted_wrapped("Press one key, or hold one controller button and press a second. Release the first for a single button. Guide always opens the menu.");
+	ui::muted_wrapped(tr("Press one key, or hold one controller button and press a second. Release the first for a single button. Guide always opens the menu."));
 	if (ImGui::BeginTable("shortcuts", 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchSame)) {
-		ImGui::TableSetupColumn("Action"); ImGui::TableSetupColumn("Keyboard"); ImGui::TableSetupColumn("Controller");
+		ImGui::TableSetupColumn(tr("Action")); ImGui::TableSetupColumn(tr("Keyboard")); ImGui::TableSetupColumn(tr("Controller"));
 		ImGui::TableHeadersRow();
 		for (int i = 0; i < HK_COUNT; ++i) {
 			const Shortcut &s = shortcuts[i];
 			ImGui::PushID(i);
-			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(s.label);
+			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(tr(s.label));
 			for (int side = 0; side < 2; ++side) {
 				ImGui::TableNextColumn(); ImGui::PushID(side);
 				bool waiting = hk_edit == i && hk_pad == !!side;
 				char label[120];
-				if (waiting) snprintf(label, sizeof label, "%s", !side ? "Press a key..." : hk_first < 0 ? "Press a button..." : "Release or add one");
+				if (waiting) snprintf(label, sizeof label, "%s", !side ? tr("Press a key...") : hk_first < 0 ? tr("Press a button...") : tr("Release or add one"));
 				else if (!side) snprintf(label, sizeof label, "%s", hk_key(i));
-				else if (s.first < 0) strcpy(label, "Unbound");
+				else if (s.first < 0) strcpy(label, tr("Unbound"));
 				else snprintf(label, sizeof label, "%s%s%s", pad_input_label(s.first), s.second < 0 ? "" : " + ", s.second < 0 ? "" : pad_input_label(s.second));
 				if (waiting) ImGui::PushStyleColor(ImGuiCol_Text, ui::accent);
 				if (ImGui::Button(label, ImVec2(-FLT_MIN, 0))) {
@@ -599,125 +667,130 @@ static void page_shortcuts(void) {
 		ImGui::EndTable();
 	}
 	if (hk_edit >= 0) {
-		if (ImGui::Button("Clear binding")) hk_bind(0);
-		ImGui::SameLine(); if (ImGui::Button("Cancel")) hk_cancel();
+		if (ImGui::Button(menu_id("Clear binding").c_str())) hk_bind(0);
+		ImGui::SameLine(); if (ImGui::Button(menu_id("Cancel").c_str())) hk_cancel();
 	} else {
-		if (ImGui::Button("Reset shortcuts")) { hk_settings(true, true); hk_note = "Defaults restored."; }
-		ImGui::SameLine(); ImGui::TextDisabled("%s", hk_note);
+		if (ImGui::Button(menu_id("Reset shortcuts").c_str())) { hk_settings(true, true); hk_note = "Defaults restored."; }
+		ImGui::SameLine(); ImGui::TextDisabled("%s", tr(hk_note));
 	}
 }
 
 static void page_controls(void) {
 	prefs_load();
-	section_label("Input");
+	section_label(tr("Input"));
 	if (ui::rows_begin("input")) {
-		ui::row("Play with", window_kbm_active() ? "Keyboard and mouse in use. Hold Alt (Option) to free the cursor -- it is then the touch screen."
+		menu_row("Play with", window_kbm_active() ? "Keyboard and mouse in use. Hold Alt (Option) to free the cursor -- it is then the touch screen."
 		                                          : "Controller in use. Automatic follows the last device you touch.");
 		{	static const char *const ids[3] = {"auto", "pad", "kbm"}, *const names[3] = {"Automatic##in", "Controller##in", "Keyboard & mouse##in"};
 			char cur[8]; settings_str("input_mode", "auto", cur, sizeof cur);
 			int v = 0; for (int i = 0; i < 3; i++) if (!strcmp(cur, ids[i])) v = i;
-			if (ui::segmented(names, 3, &v)) { settings_set_str("input_mode", ids[v]); settings_save(); }
+			if (menu_segmented(names, 3, &v)) { settings_set_str("input_mode", ids[v]); settings_save(); }
 		}
-		ui::row("Mouse look", "The mouse turns the camera and aims; left button R, right button L.");
-		{ bool look = settings_int("mouse_look", 1) != 0; if (ui::toggle("ml", &look)) { settings_set_int("mouse_look", look ? 1 : 0); settings_save(); } }
-		ui::row("Mouse aim", "Direct: the game turns exactly as far as the mouse moves (games with direct aim; the others use Stick by themselves). Stick: the mouse moves the right stick.");
-		{ static const char *const names[2] = {"Direct##ma", "Stick##ma"}; int v = window_raw_look() ? 0 : 1; if (ui::segmented(names, 2, &v)) window_set_raw_look(v == 0); }
-		ui::row("Mouse sensitivity");
+		menu_row("Mouse look", "The mouse turns the camera and aims; left button R, right button L.");
+		{ bool look = settings_int("mouse_look", 1) != 0; if (menu_toggle("ml", &look)) { settings_set_int("mouse_look", look ? 1 : 0); settings_save(); } }
+		menu_row("Mouse aim", "Direct: the game turns exactly as far as the mouse moves (games with direct aim; the others use Stick by themselves). Stick: the mouse moves the right stick.");
+		{ static const char *const names[2] = {"Direct##ma", "Stick##ma"}; int v = window_raw_look() ? 0 : 1; if (menu_segmented(names, 2, &v)) window_set_raw_look(v == 0); }
+		menu_row("Mouse sensitivity");
 		{ static float sens = -1; if (sens < 0) sens = (float)settings_float("mouse_sens", 1.0); ImGui::SetNextItemWidth(-FLT_MIN);
 		  if (ImGui::SliderFloat("##ms", &sens, 0.1f, 5.0f, "%.2f×", ImGuiSliderFlags_Logarithmic)) { settings_set_float("mouse_sens", sens); settings_save(); } }
-		ui::row("Invert vertical look");
-		{ bool inv = settings_int("mouse_invert", 0) != 0; if (ui::toggle("mi", &inv)) { settings_set_int("mouse_invert", inv ? 1 : 0); settings_save(); } }
-		ui::row("L and R buttons", "The shoulder pair that is the game's L and R (aim and fire in a shooter). The other pair holds the touch cursor, or is L2 and R2 in a PS TV layout.");
-		{ const char *b, *tr; shoulder_names(&b, &tr); char n0[40], n1[40]; snprintf(n0, sizeof n0, "Triggers (%s)##sb", tr); snprintf(n1, sizeof n1, "Bumpers (%s)##sb", b);
+		menu_row("Invert vertical look");
+		{ bool inv = settings_int("mouse_invert", 0) != 0; if (menu_toggle("mi", &inv)) { settings_set_int("mouse_invert", inv ? 1 : 0); settings_save(); } }
+		menu_row("L and R buttons", "The shoulder pair that is the game's L and R (aim and fire in a shooter). The other pair holds the touch cursor, or is L2 and R2 in a PS TV layout.");
+		{ const char *b, *trigger; shoulder_names(&b, &trigger);
+		  char n0[96], n1[96];
+		  const std::string trigger_format = std::string(tr("Triggers (%s)")) + "###shoulder_triggers";
+		  const std::string bumper_format = std::string(tr("Bumpers (%s)")) + "###shoulder_bumpers";
+		  snprintf(n0, sizeof n0, trigger_format.c_str(), trigger);
+		  snprintf(n1, sizeof n1, bumper_format.c_str(), b);
 		  const char *const names[2] = {n0, n1}; char cur[16]; int v = !strcmp(settings_str("shoulder_buttons", "bumpers", cur, sizeof cur), "bumpers");
-		  if (ui::segmented(names, 2, &v)) { settings_set_str("shoulder_buttons", v ? "bumpers" : "triggers"); settings_save(); } }
-		ui::row("Touch cursor speed", "Hold the shoulder pair that isn't L and R, and move a stick: the cursor is a finger on the touch screen (Cross, L or R presses). Move both sticks for two fingers.");
+		  if (menu_segmented(names, 2, &v)) { settings_set_str("shoulder_buttons", v ? "bumpers" : "triggers"); settings_save(); } }
+		menu_row("Touch cursor speed", "Hold the shoulder pair that isn't L and R, and move a stick: the cursor is a finger on the touch screen (Cross, L or R presses). Move both sticks for two fingers.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##tcs", &P.tcs, 0.25f, 3.0f, "%.2f×")) set_tcs(P.tcs);
-		ui::row("Stick deadzone", "How far a controller's stick moves before the game sees it: raise it if the camera or your character drifts on its own.");
+		menu_row("Stick deadzone", "How far a controller's stick moves before the game sees it: raise it if the camera or your character drifts on its own.");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##dz", &P.deadzone, 0.0f, 50.0f, "%.0f%%")) set_deadzone(P.deadzone);
 		ui::rows_end();
 	}
-	section_label("Motion");
+	section_label(tr("Motion"));
 	if (ui::rows_begin("motion")) {
-		ui::row("Gyro", window_gyro_present() ? "This controller has one: it stands in for the Vita's motion sensor." : "This controller has no gyro. Tilt sections use the keys or the left stick.");
-		{ bool on = P.gyro != 0; if (ui::toggle("gy", &on)) set_gyro(on); }
-		ui::row("A level controller is a Vita held", "Upright, as in your hands, or flat on a table.");
-		{ static const char *const names[2] = {"Upright##gp", "Flat##gp"}; int v = P.gyro_flat ? 1 : 0; if (ui::segmented(names, 2, &v)) set_gyro_pose(v); }
-		ui::row("Gyro sensitivity");
+		menu_row("Gyro", window_gyro_present() ? "This controller has one: it stands in for the Vita's motion sensor." : "This controller has no gyro. Tilt sections use the keys or the left stick.");
+		{ bool on = P.gyro != 0; if (menu_toggle("gy", &on)) set_gyro(on); }
+		menu_row("A level controller is a Vita held", "Upright, as in your hands, or flat on a table.");
+		{ static const char *const names[2] = {"Upright##gp", "Flat##gp"}; int v = P.gyro_flat ? 1 : 0; if (menu_segmented(names, 2, &v)) set_gyro_pose(v); }
+		menu_row("Gyro sensitivity");
 		ImGui::SetNextItemWidth(-FLT_MIN); if (ImGui::SliderFloat("##gs", &P.gyro_sens, 0.25f, 3.0f, "%.2f×")) set_gyro_sens(P.gyro_sens);
-		ui::row("Recentre", "Makes the way the controller points now the centre.");
-		if (ImGui::Button("Recentre the gyro")) motion_recenter();
-		ui::row("Rear camera", "What the Vita's camera sees -- Uncharted's parchment puzzles want a light.");
+		menu_row("Recentre", "Makes the way the controller points now the centre.");
+		if (ImGui::Button(menu_id("Recentre the gyro").c_str())) motion_recenter();
+		menu_row("Rear camera", "What the Vita's camera sees -- Uncharted's parchment puzzles want a light.");
 		{	static const char *const ids[3] = {"light", "webcam", "dark"}, *const names[3] = {"A lamp##cam", "This computer's camera##cam", "Darkness##cam"};
 			char cur[16]; settings_str("camera", "light", cur, sizeof cur);
 			int v = 0; for (int i = 0; i < 3; i++) if (!strcmp(cur, ids[i])) v = i;
-			if (ui::segmented(names, 3, &v)) { settings_set_str("camera", ids[v]); settings_save(); }
-			if (v == 0) { bool lit = camera_light() != 0; ImGui::SameLine(); ImGui::TextDisabled("lamp"); ImGui::SameLine(); if (ui::toggle("lamp", &lit)) camera_light_set(lit ? 1 : 0); }
+			if (menu_segmented(names, 3, &v)) { settings_set_str("camera", ids[v]); settings_save(); }
+			if (v == 0) { bool lit = camera_light() != 0; ImGui::SameLine(); ImGui::TextDisabled(tr("lamp")); ImGui::SameLine(); if (menu_toggle(tr("lamp"), &lit)) camera_light_set(lit ? 1 : 0); }
 		}
 		ui::rows_end();
 	}
-	section_label("Buttons");
+	section_label(tr("Buttons"));
 	window_set_pad_labeller(pad_input_label);
 	if (g_prebind_end > 0 && --g_prebind_end == 0) g_prebind = -1;
 	if (ImGui::BeginTable("binds", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-		ImGui::TableSetupColumn("Action"); ImGui::TableSetupColumn("Key"); ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
-		ImGui::TableSetupColumn("Controller"); ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableSetupColumn(tr("Action")); ImGui::TableSetupColumn(tr("Key")); ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableSetupColumn(tr("Controller")); ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
 		ImGui::PushStyleColor(ImGuiCol_Text, ui::muted); ImGui::TableHeadersRow(); ImGui::PopStyleColor();
 		const int nk = window_kb_count(), na = window_pad_count();
 		for (int i = 0; i < nk + (na - (nk - 4)); i++) {   // (the keys' rows; the pad's, from Cross on, share them; then the pad-only ones)
 			const int kb = i < nk, a = i < 4 ? -1 : i - 4;
 			ImGui::TableNextRow(); ImGui::PushID(i);
-			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(kb ? window_kb_label(i) : pad_action_label(a));
+			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(tr(kb ? window_kb_label(i) : pad_action_label(a)));
 			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding();
-			if (kb) { const char *k = window_kb_key_name(i); if (g_rebind == i) ImGui::TextColored(ui::accent, "Press a key…"); else ui::chip(k && *k ? k : "none", ui::text); }
+			if (kb) { const char *k = window_kb_key_name(i); if (g_rebind == i) ImGui::TextColored(ui::accent, tr("Press a key…")); else ui::chip(k && *k ? k : tr("none"), ui::text); }
 			ImGui::TableNextColumn();
-			if (kb && ImGui::Button("Change")) { g_rebind = i; g_prebind = -1; g_prebind_end = 0; }
+			if (kb && ImGui::Button(menu_id("Change").c_str())) { g_rebind = i; g_prebind = -1; g_prebind_end = 0; }
 			ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding();
-			if (a >= 0) { const int in = window_pad_input(a); if (g_prebind == a) ImGui::TextColored(ui::accent, "Press a button…"); else ui::chip(pad_input_label(in), in < 0 ? ui::muted : ui::text); }
+			if (a >= 0) { const int in = window_pad_input(a); if (g_prebind == a) ImGui::TextColored(ui::accent, tr("Press a button…")); else ui::chip(tr(pad_input_label(in)), in < 0 ? ui::muted : ui::text); }
 			ImGui::TableNextColumn();
 			if (a >= 0) {
 				ImGui::BeginDisabled(g_prebind >= 0);   // (disabled while one waits: the press that ends it must not click this again)
-				if (ImGui::Button("Change##p")) { g_prebind = a; g_prebind_end = 0; g_rebind = -1; g_bind_note[0] = 0; }
+				if (ImGui::Button(menu_id("Change##p").c_str())) { g_prebind = a; g_prebind_end = 0; g_rebind = -1; g_bind_note[0] = 0; }
 				ImGui::EndDisabled();
 			}
 			ImGui::PopID();
 		}
 		ImGui::EndTable();
 	}
-	if (g_rebind >= 0 || g_prebind >= 0) ImGui::TextDisabled("Esc cancels. Guide is reserved for the menu.");
+	if (g_rebind >= 0 || g_prebind >= 0) ImGui::TextDisabled(tr("Esc cancels. Guide is reserved for the menu."));
 	else if (g_bind_note[0]) ImGui::TextDisabled("%s", g_bind_note);
-	if (ImGui::Button("Reset keys to the defaults")) { window_kb_reset(); g_rebind = -1; }
-	ImGui::SameLine(); if (ImGui::Button("Reset controller buttons")) { window_pad_reset(); g_prebind = -1; g_prebind_end = 0; g_bind_note[0] = 0; }
+	if (ImGui::Button(menu_id("Reset keys to the defaults").c_str())) { window_kb_reset(); g_rebind = -1; }
+	ImGui::SameLine(); if (ImGui::Button(menu_id("Reset controller buttons").c_str())) { window_pad_reset(); g_prebind = -1; g_prebind_end = 0; g_bind_note[0] = 0; }
 	if (ui::rows_begin("bindscope")) {
-		ui::row("Different buttons for this game", "Off: every game uses the same keys and controller buttons. On: this game keeps its own, starting from the ones now.");
-		{ bool own = window_binds_own() != 0; if (ui::toggle("bo", &own)) window_binds_set_own(own ? 1 : 0); }
+		menu_row("Different buttons for this game", "Off: every game uses the same keys and controller buttons. On: this game keeps its own, starting from the ones now.");
+		{ bool own = window_binds_own() != 0; if (menu_toggle("bo", &own)) window_binds_set_own(own ? 1 : 0); }
 		ui::rows_end();
 	}
-	section_label("The game's controls");
+	section_label(tr("The game's controls"));
 	reference_table("controls", window_controls_count, window_controls_row);
 
 }
 static void page_help(void) {
-	ImGui::TextWrapped("Tales of Hearts R Recomp uses Project Nativ to build a native PC version from your own copy of the PS Vita game. It supports 60 FPS exploration and battles, remappable shortcuts, and fast-forward.");
-	ImGui::TextLinkOpenURL("Tales of Hearts R Recomp on GitHub", "https://github.com/joao-rab/tales-of-hearts-r-recomp");
+	ImGui::TextWrapped(tr("Tales of Hearts R Recomp uses Project Nativ to build a native PC version from your own copy of the PS Vita game. It supports 60 FPS exploration and battles, remappable shortcuts, and fast-forward."));
+	ImGui::TextLinkOpenURL(menu_id("Tales of Hearts R Recomp on GitHub").c_str(), "https://github.com/joao-rab/tales-of-hearts-r-recomp");
 	const char *title = std::getenv("RECOMP_TITLE");
 	int v = SDL_GetVersion();
-	ImGui::TextDisabled("%s  ·  Dear ImGui %s  ·  SDL %d.%d.%d", title && *title ? title : "unknown title", IMGUI_VERSION, SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
+	ImGui::TextDisabled("%s  ·  Dear ImGui %s  ·  SDL %d.%d.%d", title && *title ? title : tr("unknown title"), IMGUI_VERSION, SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
 	ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.3f));
-	ui::muted_wrapped("Move the pointer to the top edge for the menu bar. Edit key and controller bindings in Shortcuts.");
+	ui::muted_wrapped(tr("Move the pointer to the top edge for the menu bar. Edit key and controller bindings in Shortcuts."));
 }
 
 static void page_cheats(void) {
 	static bool loaded;
 	static const char *error;
-	const bool reload = ImGui::Button("Reload cheats");
+	const bool reload = ImGui::Button(menu_id("Reload cheats").c_str());
 	if (!loaded || reload) {
 		error = hearts_cheats_reload();
 		loaded = true;
 	}
 	ImGui::SameLine();
 	ImGui::TextDisabled("%s", CHEATS_PATH);
-	if (error) ImGui::TextWrapped("%s", error);
+	if (error) ImGui::TextWrapped("%s", tr(error));
 	for (int i = 0; i < hearts_cheats_count(); i++) {
 		const HeartCheat cheat = hearts_cheat_info(i);
 		bool enabled = cheat.enabled != 0;
@@ -727,7 +800,7 @@ static void page_cheats(void) {
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::TextWrapped("%s", cheat.name);
-		if (cheat.error) ImGui::TextDisabled("%s", cheat.error);
+		if (cheat.error) ImGui::TextDisabled("%s", tr(cheat.error));
 		ImGui::PopID();
 	}
 }
@@ -757,10 +830,10 @@ static void build_ui(void) {
 	ImGui::PopStyleColor();
 	/* header: the game, Paused, Resume */
 	{	ui::heading(HEARTS_RECOMP_TITLE, em * 1.35f);
-		ImGui::SameLine(0, em * 0.7f); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + em * 0.18f); ui::chip("Paused", ui::accent);
-		float rw = ImGui::CalcTextSize("Resume").x + ImGui::GetStyle().FramePadding.x * 2;
+		ImGui::SameLine(0, em * 0.7f); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + em * 0.18f); ui::chip(tr("Paused"), ui::accent);
+		float rw = ImGui::CalcTextSize(tr("Resume")).x + ImGui::GetStyle().FramePadding.x * 2;
 		ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - rw);
-		if (ui::primary_button("Resume")) overlay_close();
+		if (ui::primary_button(menu_id("Resume").c_str())) overlay_close();
 	}
 	ImGui::Dummy(ImVec2(0, em * 0.2f));
 	const float foot = ImGui::GetFrameHeightWithSpacing() + em * 0.9f;
@@ -786,7 +859,7 @@ static void build_ui(void) {
 		if (on || hov) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ui::u32(on ? ui::card_hi : ui::card), ImGui::GetStyle().FrameRounding);
 		if (on) dl->AddRectFilled(ImVec2(p.x, p.y + h * 0.22f), ImVec2(p.x + 3, p.y + h * 0.78f), ui::u32(ui::accent), 2);
 		dl->AddText(ImGui::GetFont(), tab_font_size, ImVec2(p.x + em * 0.9f, p.y + (h - tab_font_size) * 0.5f),
-			ui::u32(on ? ui::text : ui::muted), g_tab_names[i]);
+			ui::u32(on ? ui::text : ui::muted), tr(g_tab_names[i]));
 		ImGui::PopID();
 	}
 	ImGui::EndChild();
@@ -795,8 +868,8 @@ static void build_ui(void) {
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::bg);
 	ImGui::BeginChild("page", ImVec2(0, -foot), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
 	ImGui::PopStyleColor();
-	ui::heading(g_tab_names[g_section], em * 1.25f);
-	if (const char *blurb = g_tab_blurbs[g_section]) ImGui::TextDisabled("%s", blurb);
+	ui::heading(tr(g_tab_names[g_section]), em * 1.25f);
+	if (const char *blurb = g_tab_blurbs[g_section]) ImGui::TextDisabled("%s", tr(blurb));
 	if (focus_page) { ImGui::SetKeyboardFocusHere(); focus_page = false; }   /* (the page's first control) */
 	ImGui::Dummy(ImVec2(0, em * 0.2f));
 	static void (*const pages[TAB_N])(void) = {page_display, page_performance, page_audio, page_controls, page_shortcuts, page_cheats, page_help};
@@ -806,8 +879,8 @@ static void build_ui(void) {
 	ImGui::EndChild();
 	/* the foot */
 	ImGui::Dummy(ImVec2(0, em * 0.15f));
-	if (ImGui::Button("Capture frame")) g_want_capture = true;
-	ImGui::SameLine(); ImGui::TextDisabled(hk_edit >= 0 ? "Esc cancels binding" : "L / R: sections    Esc: close");
+	if (ImGui::Button(menu_id("Capture frame").c_str())) g_want_capture = true;
+	ImGui::SameLine(); ImGui::TextDisabled(hk_edit >= 0 ? tr("Esc cancels binding") : tr("L / R: sections    Esc: close"));
 
 	const char *quit = quit_label();
 	float qw = ImGui::CalcTextSize(quit).x + ImGui::GetStyle().FramePadding.x * 2;
@@ -850,68 +923,68 @@ void overlay_bar_dismiss(void) { if (!g_ctx) return; if (g_intro) intro_end(); e
 int overlay_mouse_captured(void) { return g_ctx && g_has_window && g_mouse_captured; }
 
 static void menu_game(void) {
-	if (ImGui::MenuItem(g_paused ? "Resume" : "Pause")) overlay_set_paused(!g_paused);
-	ImGui::TextUnformatted("Volume"); ImGui::SameLine(); volume_slider();
-	if (ImGui::MenuItem("Capture frame", hk_key(HK_CAPTURE))) g_want_capture = true;
-	if (ImGui::MenuItem("Full menu…", hk_key(HK_MENU))) overlay_open();
+	if (ImGui::MenuItem(g_paused ? tr("Resume") : tr("Pause"))) overlay_set_paused(!g_paused);
+	ImGui::TextUnformatted(tr("Volume")); ImGui::SameLine(); volume_slider();
+	if (ImGui::MenuItem(menu_id("Capture frame").c_str(), hk_key(HK_CAPTURE))) g_want_capture = true;
+	if (ImGui::MenuItem(menu_id("Full menu…").c_str(), hk_key(HK_MENU))) overlay_open();
 	ImGui::Separator();
 	if (ImGui::MenuItem(quit_label())) g_want_quit = true;
 }
 static void menu_view(void) {
-	if (ImGui::BeginMenu("Resolution")) {
+	if (ImGui::BeginMenu(menu_id("Resolution").c_str())) {
 		int rs = gfx_gpu_render_scale_wanted();
 		for (int n = 1; n <= gfx_gpu_render_scale_max(); n++) { char l[48]; scale_label(l, sizeof l, n); if (ImGui::MenuItem(l, nullptr, rs == n)) gfx_gpu_render_scale_request(n); }
 		ImGui::Separator();
 		int mw = scale_for_window();
-		if (mw) { char l[48]; std::snprintf(l, sizeof l, "Match window (%dx)", mw); if (ImGui::MenuItem(l)) gfx_gpu_render_scale_request(mw); }
-		if (ImGui::MenuItem("Cycle", hk_key(HK_SCALE))) gfx_gpu_render_scale_cycle();
+		if (mw) { char l[48]; std::snprintf(l, sizeof l, tr("Match window (%dx)"), mw); if (ImGui::MenuItem(l)) gfx_gpu_render_scale_request(mw); }
+		if (ImGui::MenuItem(menu_id("Cycle").c_str(), hk_key(HK_SCALE))) gfx_gpu_render_scale_cycle();
 		ImGui::EndMenu();
 	}
-	if (ImGui::BeginMenu("Picture fit")) {
+	if (ImGui::BeginMenu(menu_id("Picture fit").c_str())) {
 		int am = window_get_aspect();
-		for (int i = 0; i < 3; i++) if (ImGui::MenuItem(g_aspect_names[i], nullptr, am == i)) window_set_aspect(i);
+		for (int i = 0; i < 3; i++) if (ImGui::MenuItem(menu_id(g_aspect_names[i]).c_str(), nullptr, am == i)) window_set_aspect(i);
 		ImGui::EndMenu();
 	}
 	bool fs = window_get_fullscreen() != 0;
-	if (ImGui::MenuItem("Fullscreen", nullptr, &fs)) window_set_fullscreen(fs ? 1 : 0);
+	if (ImGui::MenuItem(menu_id("Fullscreen").c_str(), nullptr, &fs)) window_set_fullscreen(fs ? 1 : 0);
 	ImGui::Separator();
 	prefs_load();
-	if (game_option("fov")) { ImGui::TextDisabled("Field of view"); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##fov", &P.fov, 0.75f, 1.5f, "%.2fx")) set_fov(P.fov); }
-	if (game_option("view_distance")) { ImGui::TextDisabled("View distance"); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##view", &P.view, 1.0f, 3.0f, "%.2fx")) set_view(P.view); }
-	if (game_option("scenery_detail")) { ImGui::TextDisabled("Scenery detail"); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##scen", &P.scen, 1.0f, 8.0f, "%.1fx")) set_scen(P.scen); }
-	if (game_option("character_detail")) { ImGui::TextDisabled("Character detail"); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##chr", &P.chr, 1.0f, 8.0f, "%.1fx")) set_chr(P.chr); }
-	if (ImGui::BeginMenu("On-screen stats")) {
+	if (game_option("fov")) { ImGui::TextDisabled(tr("Field of view")); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##fov", &P.fov, 0.75f, 1.5f, "%.2fx")) set_fov(P.fov); }
+	if (game_option("view_distance")) { ImGui::TextDisabled(tr("View distance")); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##view", &P.view, 1.0f, 3.0f, "%.2fx")) set_view(P.view); }
+	if (game_option("scenery_detail")) { ImGui::TextDisabled(tr("Scenery detail")); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##scen", &P.scen, 1.0f, 8.0f, "%.1fx")) set_scen(P.scen); }
+	if (game_option("character_detail")) { ImGui::TextDisabled(tr("Character detail")); ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("##chr", &P.chr, 1.0f, 8.0f, "%.1fx")) set_chr(P.chr); }
+	if (ImGui::BeginMenu(menu_id("On-screen stats").c_str())) {
 		static const char *const names[3] = {"Off", "FPS", "Full"};
 		int lvl = metrics_osd_level();
-		for (int i = 0; i < 3; i++) if (ImGui::MenuItem(names[i], nullptr, lvl == i)) set_osd(i);
+		for (int i = 0; i < 3; i++) if (ImGui::MenuItem(menu_id(names[i]).c_str(), nullptr, lvl == i)) set_osd(i);
 		ImGui::Separator();
-		if (ImGui::MenuItem("Cycle", hk_key(HK_STATS))) metrics_osd_cycle();
+		if (ImGui::MenuItem(menu_id("Cycle").c_str(), hk_key(HK_STATS))) metrics_osd_cycle();
 		ImGui::EndMenu();
 	}
 }
 static void menu_controls(void) {
 	prefs_load();
-	ImGui::TextDisabled("Touch cursor speed (hold L1/R1, either stick)");
+	ImGui::TextDisabled(tr("Touch cursor speed (hold L1/R1, either stick)"));
 	ImGui::SetNextItemWidth(170);
 	if (ImGui::SliderFloat("##tcs", &P.tcs, 0.25f, 3.0f, "%.2fx")) set_tcs(P.tcs);
 	ImGui::Separator();
 	bool gy = P.gyro != 0;
-	if (ImGui::MenuItem("Gyro as the Vita's motion sensor", nullptr, &gy)) set_gyro(gy);
-	if (ImGui::BeginMenu("A level pad is a Vita held")) {
-		if (ImGui::MenuItem("upright", nullptr, !P.gyro_flat)) set_gyro_pose(0);
-		if (ImGui::MenuItem("flat", nullptr, P.gyro_flat != 0)) set_gyro_pose(1);
+	if (ImGui::MenuItem(menu_id("Gyro as the Vita's motion sensor").c_str(), nullptr, &gy)) set_gyro(gy);
+	if (ImGui::BeginMenu(menu_id("A level pad is a Vita held").c_str())) {
+		if (ImGui::MenuItem(menu_id("upright").c_str(), nullptr, !P.gyro_flat)) set_gyro_pose(0);
+		if (ImGui::MenuItem(menu_id("flat").c_str(), nullptr, P.gyro_flat != 0)) set_gyro_pose(1);
 		ImGui::EndMenu();
 	}
-	ImGui::TextDisabled("Gyro sensitivity");
+	ImGui::TextDisabled(tr("Gyro sensitivity"));
 	ImGui::SetNextItemWidth(170);
 	if (ImGui::SliderFloat("##gs", &P.gyro_sens, 0.25f, 3.0f, "%.2fx")) set_gyro_sens(P.gyro_sens);
-	if (ImGui::MenuItem("Recentre the gyro", "R3")) motion_recenter();
+	if (ImGui::MenuItem(menu_id("Recentre the gyro").c_str(), "R3")) motion_recenter();
 	ImGui::Separator();
-	if (ImGui::MenuItem("Controls reference…")) open_page(TAB_CONTROLS);   /* (the full menu: pauses) */
+	if (ImGui::MenuItem(menu_id("Controls reference…").c_str())) open_page(TAB_CONTROLS);   /* (the full menu: pauses) */
 }
 static void menu_help(void) {
-	if (ImGui::MenuItem("Shortcuts…")) open_page(TAB_SHORTCUTS);
-	if (ImGui::MenuItem("About…")) open_page(TAB_HELP);
+	if (ImGui::MenuItem(menu_id("Shortcuts…").c_str())) open_page(TAB_SHORTCUTS);
+	if (ImGui::MenuItem(menu_id("About…").c_str())) open_page(TAB_HELP);
 }
 /* the bar: a window the width of the display, exactly one menu-bar high, parked above the top edge by
  * (1 - vis) of its height -- the slide. Its menus are ImGui popups below it. */
@@ -937,11 +1010,11 @@ static void build_bar(float w) {
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em * 0.7f, em * 0.55f));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.6f, em * 0.45f));
 		/* (headless dump: a menu forced open -- OpenPopup here shares BeginMenu's ID scope, so the ids match) */
-		if (g_force_menu) { ImGui::OpenPopup(g_force_menu); g_force_menu = nullptr; }
-		if (ImGui::BeginMenu("Game")) { menu_game(); ImGui::EndMenu(); }
-		if (ImGui::BeginMenu("View")) { menu_view(); ImGui::EndMenu(); }
-		if (ImGui::BeginMenu("Controls")) { menu_controls(); ImGui::EndMenu(); }
-		if (ImGui::BeginMenu("Help")) { menu_help(); ImGui::EndMenu(); }
+		if (g_force_menu) { ImGui::OpenPopup(menu_id(g_force_menu).c_str()); g_force_menu = nullptr; }
+		if (ImGui::BeginMenu(menu_id("Game").c_str())) { menu_game(); ImGui::EndMenu(); }
+		if (ImGui::BeginMenu(menu_id("View").c_str())) { menu_view(); ImGui::EndMenu(); }
+		if (ImGui::BeginMenu(menu_id("Controls").c_str())) { menu_controls(); ImGui::EndMenu(); }
+		if (ImGui::BeginMenu(menu_id("Help").c_str())) { menu_help(); ImGui::EndMenu(); }
 		ImGui::PopStyleVar(2);
 		ImGui::EndMenuBar();
 	}
@@ -1860,16 +1933,16 @@ static void build_quit(void) {
 	const ImGuiViewport *vp = ImGui::GetMainViewport(); const float em = ImGui::GetFontSize();
 	ImGui::GetBackgroundDrawList()->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), ui::u32(ui::bg, 0.55f));
 	const char *game = std::getenv("RECOMP_GAME_NAME"); char title[160];
-	snprintf(title, sizeof title, "Quit %s?", game && *game ? game : "the game");
+	snprintf(title, sizeof title, tr("Quit %s?"), game && *game ? game : tr("the game"));
 	ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 	ImGui::SetNextWindowSizeConstraints(ImVec2(fminf(vp->Size.x - 2 * em, 24 * em), 0), ImVec2(fminf(vp->Size.x - 2 * em, 24 * em), vp->Size.y));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em * 1.4f, em * 1.2f));
 	ImGui::Begin("##quitcard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
 	ui::heading(title, em * 1.35f);
-	ui::muted_wrapped("Progress since your last save will be lost.");
+	ui::muted_wrapped(tr("Progress since your last save will be lost."));
 	ImGui::Dummy(ImVec2(0, em * 0.3f));
 	if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-	if (ui::primary_button("Keep playing")) overlay_close();
+	if (ui::primary_button(menu_id("Keep playing").c_str())) overlay_close();
 	ImGui::SameLine();
 	ImGui::PushStyleColor(ImGuiCol_Text, ui::error);
 	if (ImGui::Button(quit_label())) g_want_quit = true;

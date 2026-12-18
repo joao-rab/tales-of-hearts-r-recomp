@@ -23,7 +23,7 @@ CUSTOM TEXTURES (Vita3K packs)
   Export textures (PNG) in the same page writes the game's textures to textures\export\PCSE00429.
 
 FILES
-  fs\savedata0    your saves: back this folder up (keep each .bin with its hidden .slotN file)
+  fs\savedata0    your saves: back up the entire folder. Import Vita3K save pairs with their original filenames.
   settings.ini    your settings
   logs\           session.log (the last run) and session.prev.log: send these when reporting a problem
   fs\app0         the game's data (decrypted from your copy)

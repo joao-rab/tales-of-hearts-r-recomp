@@ -6,7 +6,7 @@
 
 Build a native PC version of *Tales of Hearts R* from your own PS Vita copy using [Project Nativ](https://github.com/TheLostPantheon/nativ). This kit targets **US version 1.00 (`PCSE00429`)** and applies the 60 FPS patch automatically for exploration and battles. Some menus and movies keep their original timing.
 
-[Windows setup](#windows-setup) · [Linux setup](#linux-x86-64-experimental) · [Controls](#controls) · [Fast-forward](#fast-forward) · [Cheats](#cheats) · [Translations](#translations) · [Credits](#credits)
+[Windows setup](#windows-setup) · [Linux setup](#linux-x86-64-experimental) · [Controls](#controls) · [Fast-forward](#fast-forward) · [Cheats](#cheats) · [DLC](#dlc-experimental) · [Saves](#importing-a-vita3k-save) · [Translations](#translations) · [Credits](#credits)
 
 ![Windows setup for Tales of Hearts R with file selectors, a language menu and a build log](docs/images/setup.png)
 
@@ -83,6 +83,8 @@ See [LINUX.md](LINUX.md) for dependency checks, toolchain setup and unattended b
 
 ## Controls
 
+Open **F1 → Display → Menu language** to switch the Recomp menu immediately. The menu supports Brazilian Portuguese, English, Spanish, French, German, Italian and Japanese. The choice is saved in `settings.ini` for this installation.
+
 Open **Shortcuts** in the pause menu. Select a keyboard cell and press a key, or select a controller cell and press a button. For a two-button shortcut, hold the first button and press the second before releasing it. Both stick clicks (L3 + R3) and analog triggers (L2 + R2) work. Press Esc to cancel. Use **Clear binding** to remove a shortcut or **Reset shortcuts** to restore the defaults. Assigning an existing shortcut moves it to the new action. Guide remains available to open the menu.
 
 The game saves shortcuts in `settings.ini`. **Backspace** is the default keyboard button for Vita Select. The table below shows the default shortcuts.
@@ -108,6 +110,8 @@ To use a Vita3K-compatible texture pack, place the textures in `textures/import/
 
 The bottom face button confirms on a controller. This kit includes fixes for crashes during battles and area transitions, missing tree textures, controller detection and save slots incorrectly shown as corrupted.
 
+Rebuild with the current kit to fix clipped explored areas on the world map and minimap. Overlapping reveal marks now preserve the opacity of areas already explored.
+
 ## Fast-forward
 
 Set **Fast-forward speed** under **Performance** (110%–300%, default 200%). Press **Tab** during play to switch between normal speed and your target. You can change that binding in **Shortcuts**. Audio follows the selected speed while preserving pitch. The speed you can reach depends on your hardware.
@@ -120,24 +124,34 @@ Check an entry to apply it while playing. Every entry starts off when the file l
 
 Turning off an entry stops further writes. Values already changed stay changed and can be reflected in your save.
 
-## DLC Support
+## DLC (experimental)
 
-DLC support it's not preset at the moment, but it's planned for the future.
+**This method is experimental and has not been tested with a real DLC package.** Use an already decrypted DLC folder for the US 1.00 game (`PCSE00429`).
+
+1. Close the game. In your Vita3K data folder, find `ux0/addcont/PCSE00429/<DLC_ID>/`.
+2. Create `fs/addcont0/` inside your Recomp game folder, beside `fs/app0/`. Copy the individual `<DLC_ID>` folder directly into `fs/addcont0/` and keep everything inside it. For RecompLauncher, use `recompdata/game/fs/addcont0/`.
+3. Start the game and check whether the DLC appears. If it fails, share the new `logs/session.log` and the folder layout in [issue #3](https://github.com/joao-rab/tales-of-hearts-r-recomp/issues/3).
+
+```text
+fs/
+└── addcont0/
+    └── <DLC_ID>/
+        └── En/
+            └── Info.dat
+```
 
 ## Saves and troubleshooting
 
 Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
 
-- **Saves** are in `fs/savedata0/`. Back up the entire directory, including hidden slot files. The game writes preferences to `settings.ini`.
+- **Saves** are in `fs/savedata0/`. Back up the entire directory. The game writes preferences to `settings.ini`.
 - **Setup errors** appear in the build log. On Windows, click **Copy** before closing the setup window. On Linux, the extracted kit saves logs in `logs/`, and the AppImage saves them under `${XDG_STATE_HOME:-$HOME/.local/state}/tales-of-hearts-r-recomp/logs/`.
 - **Game errors** are recorded in `logs/session.log` and `logs/session.prev.log` inside the install folder. Check `gaps.json` for missing imports. Remove personal paths before posting diagnostic excerpts.
 - **Patch validation errors** usually indicate a different region, version or modified executable. Verify the source files and keep the supplied patch byte-for-byte intact.
 
 ### Importing a Vita3K save
 
-Close the game and back up `fs/savedata0/`, including its hidden files. For each slot you want to import, copy the matching `SlotParam_X.bin` and `TOH_DATA000X.bin` pair from your Vita3K save into `fs/savedata0/`. Name the copied slot metadata `.slotX` and keep the `TOH_DATA000X.bin` filename. Keep the slot number the same for both files.
-
-Example: copy `SlotParam_0.bin` as `.slot0` and keep `TOH_DATA0000.bin`. The leading dot can hide the metadata file in some file managers. For RecompLauncher installs, the destination is `recompdata/game/fs/savedata0/`.
+Close the game and back up `fs/savedata0/`. Copy the `SlotParam_X.bin` and `TOH_DATA000X.bin` pair from Vita3K into `fs/savedata0/` with both filenames intact. For example, slot 0 uses `SlotParam_0.bin` and `TOH_DATA0000.bin`. For RecompLauncher, use `recompdata/game/fs/savedata0/`. Existing Recomp saves are also compatible.
 
 ## Building the Windows setup from source
 

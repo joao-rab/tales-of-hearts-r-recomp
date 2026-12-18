@@ -417,6 +417,7 @@ static const char *(*pad_labeller)(int input);
 void window_set_pad_labeller(const char *(*f)(int input)) { pad_labeller = f; }
 extern int display_pstv_looked(void);
 int window_controls_count(void) { return (int)(sizeof ctrl_rows / sizeof ctrl_rows[0]) - !display_pstv_looked(); }   /* (the last row: a PS TV layout's, only in a game that has one) */
+extern const char *hearts_menu_text(const char *key);
 void window_controls_row(int i, const char **action, const char **key, const char **pad) {
 	static char buf[4][320];
 	if (i < 0 || i >= window_controls_count()) { *action = *key = *pad = ""; return; }
@@ -425,10 +426,10 @@ void window_controls_row(int i, const char **action, const char **key, const cha
 	#define LAB(a) (pad_labeller ? pad_labeller(pbind.in[a]) : pb_input_name(pbind.in[a]))
 	if (i == 1 || i == 2) {
 		const int rear = i == 2;
-		snprintf(buf[i], sizeof buf[i], "Touchpad; or hold %s: a stick + %s / %s / %s (both sticks: two fingers)%s", LAB(rear ? PBA_R2 : PBA_L2), LAB(PBA_CROSS), LAB(PBA_L), LAB(PBA_R),
-		         rear ? "" : "; a two-finger turn: both sticks out, rolled");
+		snprintf(buf[i], sizeof buf[i], hearts_menu_text("Touchpad; or hold %s: a stick + %s / %s / %s (both sticks: two fingers)%s"), LAB(rear ? PBA_R2 : PBA_L2), LAB(PBA_CROSS), LAB(PBA_L), LAB(PBA_R),
+		         rear ? "" : hearts_menu_text("; a two-finger turn: both sticks out, rolled"));
 		*pad = buf[i];
-	} else if (i == 3) { snprintf(buf[i], sizeof buf[i], "Gyro (DS4/DualSense)"); *pad = buf[i]; }
+	} else if (i == 3) { snprintf(buf[i], sizeof buf[i], hearts_menu_text("Gyro (DS4/DualSense)")); *pad = buf[i]; }
 	else if (i == 4) { snprintf(buf[i], sizeof buf[i], "%s / %s / %s / %s", LAB(PBA_L2), LAB(PBA_R2), LAB(PBA_L3), LAB(PBA_R3)); *pad = buf[i]; }
 	#undef LAB
 }
