@@ -142,6 +142,8 @@ fs/
 
 ## Saves and troubleshooting
 
+For crashes logged as `thread table full (1024)`, rebuild with the updated kit. The runtime now reuses slots and guest memory left by deleted threads.
+
 Rebuild the game to apply runtime updates. This build skips an unmapped record (0x3C1) that can stop the US 1.00 game after loading Clear Data. The workaround leaves the original save file untouched during loading. Back up your saves before testing and save to a new slot until you have checked your party and inventory.
 
 - **Saves** are in `fs/savedata0/`. Back up the entire directory. The game writes preferences to `settings.ini`.
