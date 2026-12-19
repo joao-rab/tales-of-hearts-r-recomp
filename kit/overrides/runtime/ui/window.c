@@ -39,6 +39,7 @@
 #include "rt.h"
 #include "hle.h"
 #include "hearts_version.h"
+#include "hearts_achievements.h"
 #include "fastforward.h"
 #include "audio_tempo.h"
 #include "metrics.h"
@@ -1189,7 +1190,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 			 * out from under it raced into a SIGSEGV at a null host function pointer. The OS
 			 * reclaims everything on process exit; skip the unsafe graceful-shutdown step. */
 			/* (a close request asks first: the quit card, overlay.cpp; a second one while it's up quits) */
-			if (e.type == SDL_EVENT_QUIT && !overlay_quit_confirm()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("window closed"); gfx_gpu_quit(); _exit(0); }   /* the import histogram and the stubbed-import list land in the log */
+			if (e.type == SDL_EVENT_QUIT && !overlay_quit_confirm()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("window closed"); hearts_ach_shutdown(); gfx_gpu_quit(); _exit(0); }   /* the import histogram and the stubbed-import list land in the log */
 			if (e.type == SDL_EVENT_QUIT) { buttons = 0; touch_down = 0; gamepad_touch_release(); continue; }
 			/* fullscreen however it was entered or left -- the window's own button (macOS's green one), the OS's
 			 * shortcut, the menu -- is the setting: the next game starts the same way */
@@ -1591,8 +1592,8 @@ void window_run(void *(*fn)(void *), void *arg) {
 			}
 			was_open = open;
 		}
-		if (overlay_wants_quit()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("window closed"); gfx_gpu_quit(); _exit(0); }
-		if (overlay_wants_restart()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("restart (FPS mode)"); gfx_gpu_quit(); fflush(stderr); _exit(42); }   /* (42: a launcher may start the game again in the mode now saved) */
+		if (overlay_wants_quit()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("window closed"); hearts_ach_shutdown(); gfx_gpu_quit(); _exit(0); }
+		if (overlay_wants_restart()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("restart (FPS mode)"); hearts_ach_shutdown(); gfx_gpu_quit(); fflush(stderr); _exit(42); }   /* (42: a launcher may start the game again in the mode now saved) */
 		if (overlay_wants_capture()) { extern void gfxcap_request(void); gfxcap_request(); fprintf(stderr, "capture requested (overlay)\n"); }
 
 		if (!gpu) { SDL_Delay(1); continue; }

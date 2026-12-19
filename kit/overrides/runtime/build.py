@@ -331,7 +331,7 @@ def main(argv):
     # the guest addresses the game's hooks use for this build of it (vitarecomp: the pack's GAME_ADDRS; hooks.c game_addr)
     if ENV.get("RECOMP_GAME_ADDRS"): ENVDEF.append(f'-DRECOMP_GAME_ADDRS="{ENV["RECOMP_GAME_ADDRS"]}"')
     host = [part(f) for f in (
-        "main hle libc io sysmem apputil trophy fios psarc gxp_index kernel gpu video audiodec audioin display gesture gxm_sony usse usse_spirv gfx_soft gfx_gpu "
+        "main hle libc io sysmem apputil trophy hearts_achievements fios psarc gxp_index kernel gpu video audiodec audioin display gesture gxm_sony usse usse_spirv gfx_soft gfx_gpu "
         "gfx_dispatch gfx_coverage gfx_capture guestwatch texrepl metrics hwstats settings hooks motion window gpulock ngs stallprof waitstats memscan jpeg camera post "
         "ssao fsr/fsr framegen/framegen net np http sha1 ssl_local online/m2_server online/m2_wire online/m2_rooms online/m2_proxy online/discovery online/basic_msg online/stun online/overlay online/dht online/upnp online/aes128 online/status online/crypto").split()]
     # the game's own host code (vitarecomp: every .c in packs/<title>/), in this game's build alone
@@ -343,7 +343,9 @@ def main(argv):
     # after an update or a pack change compiles only what changed, where every build compiled all ~70 files one after
     # another in the link (the idea of contributor PR #73). The game's built-in settings (ENVDEF) go only to the files
     # that read them, so a change to its RUN_ENV recompiles those alone.
-    extras = SPIRV_CROSS + AVCODEC + CURL + EXTRA
+    from hearts_achievements_build import build_inputs
+    ach_flags, ach_sources = build_inputs(ROOT)
+    extras = SPIRV_CROSS + AVCODEC + CURL + EXTRA + ach_flags + [str(s) for s in ach_sources]
     srcs_h, cflags_x, link_x, i = [], [], [], 0
     while i < len(extras):
         a = extras[i]

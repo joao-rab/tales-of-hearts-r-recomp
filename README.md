@@ -140,6 +140,12 @@ fs/
             └── Info.dat
 ```
 
+## Achievements
+
+The runtime keeps Vita trophies in the local Nativ trophy profile. In supported RecompLauncher sessions it also sends Vita trophy unlocks to Recomp Achievements. Existing trophies are reported as Casual. The launcher applies its normal rules to new unlocks, and using a VitaCheat code marks the session Casual. Easy Setup's save paths include the local trophy profile.
+
+The [event list](achievements.json) is the draft for the US 1.00 trophy set. It uses the original unlock conditions evaluated by the game. The launcher must host the list before it appears in the public catalog. To test locally, run a new build with `RL_ACH_TEST` set to the absolute path to this JSON file. The SDK writes its messages to `rl_achievements_test.log`.
+
 ## Saves and troubleshooting
 
 For crashes logged as `thread table full (1024)`, rebuild with the updated kit. The runtime now reuses slots and guest memory left by deleted threads.

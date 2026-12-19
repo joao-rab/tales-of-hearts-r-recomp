@@ -19,6 +19,7 @@
 #include "metrics.h"
 #include "settings.h"
 #include "fastforward.h"
+#include "hearts_achievements.h"
 #include "cheats.inc"
 
 static uint64_t raw_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000; }
@@ -215,6 +216,7 @@ static void load_mark(void);   /* below, with the input replay */
 static void (*frame_hook)(uint64_t);   /* display_set_frame_hook: called once per presented frame (verify.c's F6 capture steps its phases on it) */
 void display_set_frame_hook(void (*f)(uint64_t)) { frame_hook = f; }
 static void h_set_frame_buf(Cpu *c) {
+	hearts_ach_frame();
 	if (!overlay_paused()) hearts_cheats_frame();
 	metrics_game_frame();   /* once per presented game frame: frame-time stats, last frame's renderer/GPU-draw counts, the ~1 Hz RECOMP_METRICS line (metrics.c) */
 	frames++;

@@ -1,10 +1,12 @@
 """Link the 60 FPS game with the standalone runtime."""
-import concurrent.futures, os, shutil, subprocess, sys, tempfile
+import concurrent.futures, os, runpy, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from kitpaths import NATIV, KITDIR, RECOMP, RATE, MERGED as M, EXE as OUT, launch
 PLAY_ENV, PLAY_ARGS = launch()
 
 RT = NATIV / "runtime"
+ach_build = runpy.run_path(str(RT / "hearts_achievements_build.py"))["build_inputs"]
+ACH_FLAGS, ACH_SOURCES = ach_build(NATIV)
 OBJ = M / "fps60"
 WIN_HOST = os.name == "nt"
 X = ".exe" if WIN_HOST else ""
@@ -32,7 +34,7 @@ WINF = ["-D_FILE_OFFSET_BITS=64", "-D_POSIX_THREAD_SAFE_FUNCTIONS", "-include", 
 FLAGS = ["-O2", "-ffp-contract=off"] + CPUF + ["-w"] + INCLUDES + WINF
 SDLC = ["-I" + str(SDLW / "include")]
 AVC = ["-DRECOMP_AVCODEC", "-I" + str(TC / "ffmpeg" / "include")]
-HOST = ("main hle libc io sysmem apputil trophy fios psarc gxp_index kernel gpu video audiodec audioin display gesture gxm_sony usse usse_spirv gfx_soft gfx_gpu "
+HOST = ("main hle libc io sysmem apputil trophy hearts_achievements fios psarc gxp_index kernel gpu video audiodec audioin display gesture gxm_sony usse usse_spirv gfx_soft gfx_gpu "
         "gfx_dispatch gfx_coverage gfx_capture guestwatch texrepl metrics hwstats settings hooks motion window gpulock ngs stallprof waitstats memscan jpeg camera post "
         "ssao fsr/fsr framegen/framegen net np http sha1 ssl_local online/m2_server online/m2_wire online/m2_rooms online/m2_proxy online/discovery online/basic_msg online/stun online/overlay online/dht online/upnp online/aes128 online/status online/crypto "
         "platform_win32 win32_compat").split()
@@ -62,15 +64,15 @@ def deps_newer(o, src):
 def compile_all(jobs):
     work = []
     (OBJ / "host").mkdir(parents=True, exist_ok=True)
-    for name in HOST:
-        s = part(name)
-        o = OBJ / "host" / (s.relative_to(RT).as_posix().replace("/", "_")[:-2] + ".o")
+    for s in [*(part(name) for name in HOST), *ACH_SOURCES]:
+        name = s.stem
+        o = OBJ / "host" / (s.relative_to(NATIV).as_posix().removeprefix("runtime/").replace("/", "_")[:-2] + ".o")
         # main.c: what the program needs to play, built in (opened with no arguments, it runs from its own folder)
         envdef = [f'-DRECOMP_BUILTIN_ENV="{PLAY_ENV}"', f'-DRECOMP_DEFAULT_ARGS="{PLAY_ARGS}"'] if name == "main" else []
         cmdf = Path(str(o) + ".cmd"); cmd = " ".join(envdef)
         if deps_newer(o, s) or (cmdf.read_text() if cmdf.exists() else "") != cmd:
             cmdf.write_text(cmd)
-            work.append([CC, "-c"] + FLAGS + envdef + ["-Wall"] + SDLC + AVC + [str(s), "-MMD", "-MF", str(o) + ".d", "-o", str(o)])
+            work.append([CC, "-c"] + FLAGS + envdef + ["-Wall"] + SDLC + AVC + ACH_FLAGS + [str(s), "-MMD", "-MF", str(o) + ".d", "-o", str(o)])
     imo = OBJ / "imgui"; imo.mkdir(parents=True, exist_ok=True)
     for f in PIPELINE.joinpath("imgui").glob("*.o"):
         if f.name != "overlay.o" and not (imo / f.name).exists(): shutil.copy2(f, imo / f.name)

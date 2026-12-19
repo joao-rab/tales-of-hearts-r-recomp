@@ -1,0 +1,293 @@
+{
+  "format": 1,
+  "game": "tales-of-hearts-r-recomp",
+  "source": "events",
+  "copies": [
+    "PCSE00429"
+  ],
+  "achievements": [
+    {
+      "id": 1,
+      "title": "Hearts Complete",
+      "description": "Earn the Vita platinum trophy.",
+      "points": 50,
+      "event": "vita_trophy_000",
+      "bonus": true
+    },
+    {
+      "id": 2,
+      "title": "Perfect Timing",
+      "description": "Land 200 guard counters.",
+      "points": 10,
+      "event": "vita_trophy_001"
+    },
+    {
+      "id": 3,
+      "title": "Ready for Anything",
+      "description": "Earn the top rank in ten battle missions.",
+      "points": 10,
+      "event": "vita_trophy_002"
+    },
+    {
+      "id": 4,
+      "title": "Two Hundred in a Row",
+      "description": "Reach a combo of at least 200 hits.",
+      "points": 10,
+      "event": "vita_trophy_003"
+    },
+    {
+      "id": 5,
+      "title": "Spiria in Overdrive",
+      "description": "Use Spiria Drive 50 times.",
+      "points": 10,
+      "event": "vita_trophy_004"
+    },
+    {
+      "id": 6,
+      "title": "Coordinated Pursuit",
+      "description": "Perform 200 Cross Chases.",
+      "points": 10,
+      "event": "vita_trophy_005"
+    },
+    {
+      "id": 7,
+      "title": "Keep the Chase Going",
+      "description": "Sustain a single Chase Link for at least 20 seconds.",
+      "points": 10,
+      "event": "vita_trophy_006"
+    },
+    {
+      "id": 8,
+      "title": "Caught Off Guard",
+      "description": "Fight enough surprise encounters.",
+      "points": 10,
+      "event": "vita_trophy_007"
+    },
+    {
+      "id": 9,
+      "title": "Two Thousand Down",
+      "description": "Defeat 2,000 enemies.",
+      "points": 5,
+      "event": "vita_trophy_008"
+    },
+    {
+      "id": 10,
+      "title": "At Their Peak",
+      "description": "Raise every character to level 200.",
+      "points": 10,
+      "event": "vita_trophy_009"
+    },
+    {
+      "id": 11,
+      "title": "Complete Bestiary",
+      "description": "Complete the monster collection.",
+      "points": 10,
+      "event": "vita_trophy_010"
+    },
+    {
+      "id": 12,
+      "title": "Full Inventory Record",
+      "description": "Complete the game's item collection.",
+      "points": 10,
+      "event": "vita_trophy_011"
+    },
+    {
+      "id": 13,
+      "title": "Hidden in Plain Sight",
+      "description": "Collect the items from all 41 yellow markers on the world map.",
+      "points": 10,
+      "event": "vita_trophy_012"
+    },
+    {
+      "id": 14,
+      "title": "The Whole Map",
+      "description": "Uncover the land on the entire world map.",
+      "points": 5,
+      "event": "vita_trophy_013"
+    },
+    {
+      "id": 15,
+      "title": "Practice in the Kitchen",
+      "description": "Reach cooking level 99.",
+      "points": 10,
+      "event": "vita_trophy_014"
+    },
+    {
+      "id": 16,
+      "title": "Every Namcoin",
+      "description": "Collect all 76 Namcoins.",
+      "points": 25,
+      "event": "vita_trophy_015"
+    },
+    {
+      "id": 17,
+      "title": "The First Keeper",
+      "description": "Defeat the story boss in the first Keeper encounter.",
+      "points": 5,
+      "event": "vita_trophy_016"
+    },
+    {
+      "id": 18,
+      "title": "The Aerial Duel",
+      "description": "Win the first story duel against a flying Soma user.",
+      "points": 5,
+      "event": "vita_trophy_017"
+    },
+    {
+      "id": 19,
+      "title": "A Hero's Challenge",
+      "description": "Win the story duel against the self-proclaimed hero.",
+      "points": 5,
+      "event": "vita_trophy_018"
+    },
+    {
+      "id": 20,
+      "title": "Trouble Under the Sand",
+      "description": "Defeat the boss beneath the sands.",
+      "points": 5,
+      "event": "vita_trophy_019"
+    },
+    {
+      "id": 21,
+      "title": "Soma Showdown",
+      "description": "Win the story battle against the rival Soma team.",
+      "points": 5,
+      "event": "vita_trophy_020"
+    },
+    {
+      "id": 22,
+      "title": "A Different Ideal",
+      "description": "Win the story fight against Silver.",
+      "points": 5,
+      "event": "vita_trophy_021"
+    },
+    {
+      "id": 23,
+      "title": "The Green Blade",
+      "description": "Defeat the mechanoid with the green sword.",
+      "points": 5,
+      "event": "vita_trophy_022"
+    },
+    {
+      "id": 24,
+      "title": "A Xeromized Foe",
+      "description": "Win the story fight against the transformed noble.",
+      "points": 5,
+      "event": "vita_trophy_023"
+    },
+    {
+      "id": 25,
+      "title": "Sword and Shield",
+      "description": "Win the fight against the paired seraphim.",
+      "points": 5,
+      "event": "vita_trophy_024"
+    },
+    {
+      "id": 26,
+      "title": "The Lone Seraph",
+      "description": "Win the story fight against the lone seraph.",
+      "points": 5,
+      "event": "vita_trophy_025"
+    },
+    {
+      "id": 27,
+      "title": "The End of the Journey",
+      "description": "Defeat the final boss and finish the story.",
+      "points": 25,
+      "event": "vita_trophy_026",
+      "type": "win"
+    },
+    {
+      "id": 28,
+      "title": "Past the Gate",
+      "description": "Defeat the optional gatekeeper.",
+      "points": 25,
+      "event": "vita_trophy_027"
+    },
+    {
+      "id": 29,
+      "title": "Manic Victory",
+      "description": "Complete the game on Manic.",
+      "points": 10,
+      "event": "vita_trophy_028"
+    },
+    {
+      "id": 30,
+      "title": "Into the Unknown",
+      "description": "Complete the game on Unknown.",
+      "points": 10,
+      "event": "vita_trophy_029"
+    },
+    {
+      "id": 31,
+      "title": "Pop Practice",
+      "description": "Score a combined 12,000 points across the party in the balloon minigame.",
+      "points": 5,
+      "event": "vita_trophy_030"
+    },
+    {
+      "id": 32,
+      "title": "Arena Sweep",
+      "description": "Meet the requirements for the solo and party arena events.",
+      "points": 10,
+      "event": "vita_trophy_031"
+    },
+    {
+      "id": 33,
+      "title": "An Unexpected Pair",
+      "description": "Defeat the guest duo in the arena.",
+      "points": 10,
+      "event": "vita_trophy_032"
+    },
+    {
+      "id": 34,
+      "title": "Kor and Kohaku",
+      "description": "Complete the bond between Kor and Kohaku.",
+      "points": 5,
+      "event": "vita_trophy_033"
+    },
+    {
+      "id": 35,
+      "title": "Kor and Beryl",
+      "description": "Complete the bond between Kor and Beryl.",
+      "points": 5,
+      "event": "vita_trophy_034"
+    },
+    {
+      "id": 36,
+      "title": "Kor and Chalcedony",
+      "description": "Complete the bond between Kor and Chalcedony.",
+      "points": 5,
+      "event": "vita_trophy_035"
+    },
+    {
+      "id": 37,
+      "title": "Kohaku and Hisui",
+      "description": "Complete the bond between Kohaku and Hisui.",
+      "points": 5,
+      "event": "vita_trophy_036"
+    },
+    {
+      "id": 38,
+      "title": "Kohaku and Beryl",
+      "description": "Complete the bond between Kohaku and Beryl.",
+      "points": 5,
+      "event": "vita_trophy_037"
+    },
+    {
+      "id": 39,
+      "title": "Ines and Gall",
+      "description": "Complete the bond between Ines and Gall.",
+      "points": 5,
+      "event": "vita_trophy_038"
+    },
+    {
+      "id": 40,
+      "title": "Kunzite and Gall",
+      "description": "Complete the bond between Kunzite and Gall.",
+      "points": 5,
+      "event": "vita_trophy_039"
+    }
+  ],
+  "versions": "1.4.2"
+}

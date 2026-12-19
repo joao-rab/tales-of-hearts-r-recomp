@@ -90,6 +90,7 @@ void texrepl_request_reload(void); void texrepl_counts(unsigned *available, unsi
 #include "hearts_version.h"
 #include "fastforward.h"
 #include "cheats.h"
+#include "hearts_achievements.h"
 #include "metrics.h"   /* (MetricsOsd: the HUD's numbers) */
 #include "hwstats.h"   /* local: CPU / GPU use, temperatures, memory (hwstats.c) */
 int window_aspect_supported(void);
@@ -780,7 +781,10 @@ static void page_cheats(void) {
 		bool enabled = cheat.enabled != 0;
 		ImGui::PushID(i);
 		ImGui::BeginDisabled(cheat.error != nullptr);
-		if (ImGui::Checkbox("##enabled", &enabled)) hearts_cheat_enable(i, enabled);
+		if (ImGui::Checkbox("##enabled", &enabled)) {
+			if (enabled) hearts_ach_cheats_enabled();
+			hearts_cheat_enable(i, enabled);
+		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
 		ImGui::TextWrapped("%s", cheat.name);

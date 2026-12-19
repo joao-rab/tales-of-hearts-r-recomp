@@ -39,7 +39,7 @@
     "args": ["--play"],
     "env": {"RECOMP_SHADER_CACHE": "{data}/cache/shaders"}
   },
-  "saves": ["{data}/game/fs/savedata0", "{data}/game/settings.ini"],
+  "saves": ["{data}/game/fs/savedata0", "{data}/game/settings.ini", "{data}/game/fs/ux0/user/00/trophy/data/NPWR06702_00"],
   "folders": {
     "game": [{"path": "{data}/game"}],
     "logs": [{"path": "{data}/game/logs"}],

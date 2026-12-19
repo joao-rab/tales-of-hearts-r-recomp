@@ -27,6 +27,7 @@
 #include "rt.h"
 #include "platform.h"
 #include "hle.h"
+#include "hearts_achievements.h"
 #include "gfx_coverage.h"
 #include "settings.h"
 #include <SDL3/SDL_filesystem.h>
@@ -955,6 +956,8 @@ int main(int argc, char **argv) {
 	}
 	game_entry = strtoul(argv[2], 0, 16);
 	if (!guest_lookup(game_entry & ~1u)) { fprintf(stderr, "%#x is not a recompiled function\n", game_entry); return 1; }
+	hearts_ach_init();
 	window_run(game, 0);   /* window.c: on its own thread with a window, or right here headless */
+	hearts_ach_shutdown();
 	return 0;
 }
