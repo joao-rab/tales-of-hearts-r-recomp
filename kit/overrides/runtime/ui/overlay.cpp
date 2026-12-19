@@ -28,11 +28,6 @@
  *     shader prep: a first start, an update's new recipes, a cleared OS cache) pauses the game under it with the
  *     progress and Skip; it closes by itself when the builds are done. Skipped (or closed any way: Escape, F1, the
  *     quit card's Keep playing), the builds go on behind the game with a line in the corner until they're done.
- *   - the touch card (build_intro): the first game a player starts shows it over the game, paused as Game > Pause
- *     pauses it, so input keeps its in-game path (the hidden, captured mouse, Alt's touch pointer, a bumper's
- *     crosshair, the touchpad's marks): how to touch the Vita's screen with a keyboard and mouse, a controller or a
- *     touch screen, the device in use highlighted; done by a real touch on either panel (window_touch_contacts), or
- *     skipped with Escape or F1. Once per player: shared settings key touch_intro_shown.
  *   - the quit card (build_quit): a request to close the game window (Cmd+W, Cmd+Q, the close button, Alt+F4) opens it
  *     first, the game paused: Keep playing, or Quit; a second request while it's up quits (window.c).
  *   - headless, one-shot (overlay_render_forced, RECOMP_OVERLAY_DUMP: window.c's own comment) --
@@ -42,7 +37,7 @@
  *     pointer, and RECOMP_OVERLAY_DUMP_UI picks what to force on screen (see overlay.h).
  */
 #include "imgui.h"
-#include "imgui_internal.h"   /* ClosePopupsExceptModals (Escape with a bar menu open: overlay_bar_dismiss below); ImFontAtlasTextureBlockConvert (prompts_load) */
+#include "imgui_internal.h"   /* ClosePopupsExceptModals (Escape with a bar menu open: overlay_bar_dismiss below) */
 #include "backends/imgui_impl_sdl3.h"
 #include "backends/imgui_impl_sdlgpu3.h"
 #include "gpulock.h"   /* the SDL submit below is the locked one, and ImGui's own submits run under the same lock (render_frame): Homebrew SDL 3.4.16's Metal fence race, see that header */
@@ -55,9 +50,6 @@
 #include "menu_languages.h"
 #include "menu_font.inc"
 #include <string>
-#define STBI_NO_STDIO
-#include "third_party/stb/stb_image.h"   /* (its implementation: runtime/media/jpeg.c) */
-#include "prompts_png.h"                 /* third_party/kenney-prompts/prompts.png as bytes (runtime/build.py writes it) */
 #include <atomic>
 #include <cfloat>
 #include <cstdarg>
@@ -140,8 +132,6 @@ static bool g_has_window;      /* overlay_init was given a real SDL_Window: the 
  * like every other flag that crosses those threads (rscale_req, osd_level_v). g_paused: Game > Pause
  * in the menu bar -- the game held (display.c, as for the menu) with nothing but a banner on screen */
 static std::atomic<bool> g_open, g_want_quit, g_want_capture, g_paused, g_want_restart;
-static std::atomic<bool> g_intro;                 /* the touch card is up (the game paused under it) */
-static void intro_end(void); static void build_intro(void);
 static std::atomic<bool> g_prep_card;             /* the shader prep card is up (in the menu's open state: the game paused, input to the card) */
 static int g_prep_demo[3] = {-1, 0, 0};           /* RECOMP_OVERLAY_DUMP_UI=prep: the card with these numbers (done, total, seconds left) */
 static void build_prep(void); static void build_prep_corner(float w, float hgt, int done, int total);
@@ -248,15 +238,9 @@ int overlay_cancel_rebind(void) {   /* Escape: a rebind in progress stops, the m
  * or Game > Pause is on, whichever lasts longer (overlay_game_paused is what display.c and window.c's
  * audio actually poll) */
 static void apply_pause(void) { display_set_paused(g_open || g_paused); }
-void overlay_open(void) { if (g_ctx) { intro_end(); g_open = true; apply_pause(); } }   /* (F1 over the touch card: it's skipped) */
-static void intro_end(void) {   /* the touch card, done or skipped: never again */
-	if (!g_intro) return;
-	g_intro = false; settings_set_int("touch_intro_shown", 1); settings_save();
-	g_paused = false; apply_pause();
-}
+void overlay_open(void) { if (g_ctx) { g_open = true; apply_pause(); } }
 void overlay_close(void) {   /* closing the menu resumes: a Game > Pause doesn't outlive it */
 	if (g_layout_card) { g_layout_card = false; g_layout_ask = 0; g_layout_answer = 1; }   /* (Escape on the layout card: touch, the default) */
-	intro_end();
 	if (g_prep_card) { g_prep_card = false; gfx_gpu_shader_prep_skip(); }   /* (the card closed before the builds were done: Skip) */
 	hk_cancel();
 	g_quit_card = false; g_rebind = g_prebind = -1; g_prebind_end = 0;
@@ -919,7 +903,7 @@ static bool g_touch_cursor;             /* overlay_touch_cursor: the pointer is 
 static bool g_skip_draw;                /* overlay_render_forced's warm-up frames: built (ImGui sizes its windows) but not drawn */
 static float g_bar_h;                   /* the bar's height this frame, in points (0: none drawn) -- the HUD moves down by it */
 
-void overlay_bar_dismiss(void) { if (!g_ctx) return; if (g_intro) intro_end(); else g_dismiss_req = true; }   /* (Escape: the touch card skipped, else the bar away) */
+void overlay_bar_dismiss(void) { if (g_ctx) g_dismiss_req = true; }
 int overlay_mouse_captured(void) { return g_ctx && g_has_window && g_mouse_captured; }
 
 static void menu_game(void) {
@@ -1249,7 +1233,7 @@ static void draw_hud(ImDrawList *dl, float x, float y) {
 }
 int overlay_draws_hud(void) { return g_ctx && g_has_window; }
 static void build_marks(void) {
-	ImDrawList *dl = g_intro ? ImGui::GetForegroundDrawList() : ImGui::GetBackgroundDrawList();   /* over the game's frame (LOAD), under the bar and its menus; over the touch card */
+	ImDrawList *dl = ImGui::GetBackgroundDrawList();   /* over the game's frame (LOAD), under the bar and its menus */
 	if (g_nosd) {   /* the overlay: a rounded panel at the top-left corner, each figure in its own colour (draw_hud); below the bar while that's down */
 		const float y = 8 * g_ui_scale + g_bar_h * g_bar_vis;
 		if (g_ms.valid) draw_hud(dl, 8 * g_ui_scale, y);
@@ -1501,9 +1485,12 @@ static void build_closed(void) {
 	if (g_has_window) {
 		if (!g_toast_checked) {   /* the hint, once per game, on this overlay's first windowed frame */
 			g_toast_checked = true;
-			if (!settings_has("touch_intro_shown")) {   /* the player's first game: the touch card first (it says where the menu is too) */
-				g_intro = true; settings_set_int("menu_hint_shown", 1); settings_save(); g_paused = true; apply_pause();
-			} else if (!settings_has("menu_hint_shown")) { g_toast_until = t + TOAST_S; overlay_toast_titled("Menu", "Move the mouse to the top or press Guide", TOAST_S); settings_set_int("menu_hint_shown", 1); settings_save(); }
+			if (!settings_has("menu_hint_shown")) {
+				g_toast_until = t + TOAST_S;
+				overlay_toast_titled("Menu", "Move the mouse to the top or press Guide", TOAST_S);
+				settings_set_int("menu_hint_shown", 1);
+				settings_save();
+			}
 		}
 		const ImVec2 m = io.MousePos;
 		const bool inside = ImGui::IsMousePosValid(&m) && m.x >= 0 && m.x < w && m.y >= 0 && m.y < hgt;   /* (focused but outside the window, e.g. on the title bar: the backend reports a position there too) */
@@ -1533,19 +1520,18 @@ static void build_closed(void) {
 		const float target = g_bar_want ? 1.0f : 0.0f, step = dt > 0.1f ? 1.0f : dt / SLIDE_S;
 		g_bar_vis += target > g_bar_vis ? fminf(step, target - g_bar_vis) : -fminf(step, g_bar_vis - target);
 	}
-	if (g_has_window) {   /* the shader prep (gfx_gpu.c): the card when it asks (after the touch card), the corner line while skipped, a toast when done */
+	if (g_has_window) {   /* the shader prep (gfx_gpu.c): the card when it asks, the corner line while skipped, a toast when done */
 		int done, total; double eta; const int ps = gfx_gpu_shader_prep(&done, &total, &eta);
-		if (g_layout_ask && !g_layout_card && !g_intro && !g_open) { g_layout_card = true; g_open = true; apply_pause(); }   /* (the game waits for it: before the prep card) */
-		else if (ps == 1 && !g_intro && !g_open && !g_layout_card) { g_prep_card = true; g_open = true; apply_pause(); }
+		if (g_layout_ask && !g_layout_card && !g_open) { g_layout_card = true; g_open = true; apply_pause(); }   /* (the game waits for it: before the prep card) */
+		else if (ps == 1 && !g_open && !g_layout_card) { g_prep_card = true; g_open = true; apply_pause(); }
 		else if (ps == 2 && total > 0) build_prep_corner(w, hgt, done, total);
 		else if (ps == 3) overlay_toast_titled("Shaders ready", "Built for this computer: no more pauses to build them.", 4.0);
 	}
 	if (g_bar_vis > 0) build_bar(w);
 	if (g_tab_a > 0) build_tab(w, t);
-	if (g_intro) build_intro();   /* (the touch card in place of the pause banner; the markers drawn over it) */
 	build_marks();
 	if (g_has_window) { build_save_dialog(w, hgt); build_msg_dialog(w, hgt); build_ime_dialog(w, hgt); }
-	if (g_paused && !g_intro) build_pause_banner(w, hgt);
+	if (g_paused) build_pause_banner(w, hgt);
 	toasts_take(t);
 	if (g_ntoasts) build_toasts(w, hgt, t);
 }
@@ -1616,47 +1602,8 @@ static void render_frame(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, uint
 	ImGui_ImplSDLGPU3_RenderDrawData(dd, cmd, rp);
 	SDL_EndGPURenderPass(rp);
 }
-/* ---- the touch card (this file's header): the three ways to touch, the device last used highlighted */
-enum { DEV_KBM, DEV_PAD, DEV_TOUCH };
-static int g_intro_dev = -1; static double g_intro_done = -1;   /* the device highlighted (-1: not yet chosen); when the touch was made */
-static double g_intro_at = -1;   /* headless (RECOMP_OVERLAY_DUMP_UI=intro@<seconds>): the moment of the loops drawn */
-extern "C" int window_touch_contacts(int port, int *keys, int *xs, int *ys, int max);
-/* the card's input icons: Kenney's Input Prompts (CC0), third_party/kenney-prompts/make.py's ICONS in this order, white
- * masks the card tints. Each pad family has seven from P_PAD: the left and right bumpers held and up, the south button
- * pressed and up, the left stick */
-enum { P_OPTION, P_OPTION_UP, P_ALT, P_ALT_UP, P_MOUSE, P_MOUSE_LEFT, P_MOUSE_RIGHT, P_FINGER, P_PAD, P_N = P_PAD + 3 * 7 };
-enum { PAD_L, PAD_L_UP, PAD_R, PAD_R_UP, PAD_A, PAD_A_UP, PAD_STICK };
+/* ---- controller labels */
 enum { FAM_PS, FAM_XBOX, FAM_SWITCH };
-static const int P_COLS = 8;
-static ImFontAtlasRectId g_prompts[3] = {ImFontAtlasRectId_Invalid, ImFontAtlasRectId_Invalid, ImFontAtlasRectId_Invalid};   /* 128, 64 and 32 pixels a cell */
-static void prompts_load(void) {   /* once, in a frame: the masks into ImGui's own font texture, which every path already draws from */
-	static bool tried; if (tried) return; tried = true;
-	int w, h, n; unsigned char *px = stbi_load_from_memory(prompts_png, (int)sizeof prompts_png, &w, &h, &n, 1);
-	if (!px) return;
-	ImFontAtlas *atlas = ImGui::GetIO().Fonts;
-	for (int l = 0; l < 3; l++) {
-		if (l) {   /* each level half the one before, a pixel the mean of four (in place: a write never passes a read) */
-			for (int y = 0; y < h / 2; y++) for (int x = 0; x < w / 2; x++) { const unsigned char *s = px + 2 * y * w + 2 * x; px[y * (w / 2) + x] = (unsigned char)((s[0] + s[1] + s[w] + s[w + 1] + 2) / 4); }
-			w /= 2; h /= 2;
-		}
-		ImFontAtlasRect r; g_prompts[l] = atlas->AddCustomRect(w, h, &r);   /* (queues its upload: the pixels are written before the frame renders) */
-		if (g_prompts[l] == ImFontAtlasRectId_Invalid) break;
-		ImTextureData *tex = atlas->TexData;   /* (after the add: it may have grown the texture) */
-		ImFontAtlasTextureBlockConvert(px, ImTextureFormat_Alpha8, w, (unsigned char *)tex->GetPixelsAt(r.x, r.y), tex->Format, tex->GetPitch(), w, h);
-	}
-	stbi_image_free(px);
-}
-static void prompt(ImDrawList *dl, int k, ImVec2 c, float size, ImU32 col) {   /* icon k, size across, centred on c */
-	const float fb = ImGui::GetIO().DisplayFramebufferScale.y, px = size * fb;
-	int l = px > 70 ? 0 : px > 35 ? 1 : 2;   /* the smallest level about as big as the size drawn: drawn down, sharp, never up */
-	while (l > 0 && g_prompts[l] == ImFontAtlasRectId_Invalid) l--;
-	ImFontAtlas *atlas = ImGui::GetIO().Fonts; ImFontAtlasRect r;
-	if (g_prompts[l] == ImFontAtlasRectId_Invalid || !atlas->GetCustomRect(g_prompts[l], &r)) return;
-	const int rows = (P_N + P_COLS - 1) / P_COLS;
-	const ImVec2 d((r.uv1.x - r.uv0.x) / P_COLS, (r.uv1.y - r.uv0.y) / rows), uv(r.uv0.x + k % P_COLS * d.x, r.uv0.y + k / P_COLS * d.y);
-	const ImVec2 p(roundf((c.x - size * 0.5f) * fb) / fb, roundf((c.y - size * 0.5f) * fb) / fb);   /* (on whole pixels: sharp) */
-	dl->AddImage(atlas->TexRef, p, ImVec2(p.x + size, p.y + size), uv, ImVec2(uv.x + d.x, uv.y + d.y), col);
-}
 /* a Steam Deck (its firmware names the board: Jupiter, the LCD model; Galileo, the OLED one). Its controls reach a game as an
  * Xbox pad through Steam, with A / B / X / Y, but its shoulder buttons are labelled L1 / R1 and L2 / R2 */
 static bool steam_deck(void) {
@@ -1672,27 +1619,32 @@ static bool steam_deck(void) {
 	}
 	return v != 0;
 }
-static void pad_names(const char **l, const char **r, const char **a, bool *touchpad, int *fam) {   /* the first pad's own button names and icons */
-	*l = "L1"; *r = "R1"; *a = "Cross"; *touchpad = true; *fam = FAM_PS;   /* (the Vita's own names, and a DualShock 4's or DualSense's: unless the pad says otherwise) */
-	int n = 0; SDL_JoystickID *ids = SDL_GetGamepads(&n);
+static int pad_names(const char **l, const char **r) {
+	*l = "L1"; *r = "R1";
+	int family = FAM_PS, n = 0;
+	SDL_JoystickID *ids = SDL_GetGamepads(&n);
 	if (ids && n > 0) {
 		const SDL_GamepadType t = SDL_GetGamepadTypeForID(ids[0]);
-		if ((t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE) && steam_deck()) { *a = "A"; *touchpad = false; *fam = FAM_XBOX; }
-		else if (t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE) { *l = "LB"; *r = "RB"; *a = "A"; *touchpad = false; *fam = FAM_XBOX; }
-		else if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) { *l = "L"; *r = "R"; *a = "B"; *touchpad = false; *fam = FAM_SWITCH; }
-		else if (t == SDL_GAMEPAD_TYPE_PS3) *touchpad = false;
+		if (t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE) {
+			family = FAM_XBOX;
+			if (!steam_deck()) { *l = "LB"; *r = "RB"; }
+		} else if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) {
+			family = FAM_SWITCH;
+			*l = "L"; *r = "R";
+		}
 	}
 	SDL_free(ids);
+	return family;
 }
 static void shoulder_names(const char **bumpers, const char **triggers) {   /* the shoulder pairs by the same names: "L1 / R1", "LB / RB", "L / R" */
-	const char *l, *r, *a; bool tp; int fam; pad_names(&l, &r, &a, &tp, &fam);
+	const char *l, *r; const int fam = pad_names(&l, &r);
 	*bumpers = fam == FAM_SWITCH ? "L / R" : !strcmp(l, "LB") ? "LB / RB" : "L1 / R1";
 	*triggers = fam == FAM_SWITCH ? "ZL / ZR" : !strcmp(l, "LB") ? "LT / RT" : "L2 / R2";
 }
 /* a controller input (padbind.h's id) by this pad's own name: Xbox A / B / X / Y and LB / RB / LT / RT, a Switch's B / A / Y / X
  * and L / R / ZL / ZR, a Steam Deck's Xbox faces with its L1 / R1 and L2 / R2; the PlayStation names otherwise */
 static const char *pad_input_label(int in) {
-	const char *l, *r, *a; bool tp; int fam; pad_names(&l, &r, &a, &tp, &fam);
+	const char *l, *r; const int fam = pad_names(&l, &r);
 	const bool lb = !std::strcmp(l, "LB");
 	static const char *const ps[4] = {"Cross", "Circle", "Square", "Triangle"}, *const xb[4] = {"A", "B", "X", "Y"}, *const sw[4] = {"B", "A", "Y", "X"};
 	const char *const *face = fam == FAM_XBOX ? xb : fam == FAM_SWITCH ? sw : ps;
@@ -1708,123 +1660,6 @@ static const char *pad_input_label(int in) {
 	case PBI_RTRIG: return fam == FAM_SWITCH ? "ZR" : lb ? "RT" : "R2";
 	default: return "none";
 	}
-}
-static float ease(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
-/* one device's demonstration at p (its top-left), w x h: its buttons doing the touch, beside a small Vita screen whose
- * marker is the one play draws (build_marks: front blue, rear orange). Played on a loop for the highlighted device,
- * the others at rest with their buttons down; the keyboard's and the pad's loops alternate the front and the rear */
-static void intro_demo(ImDrawList *dl, int dev, bool on, int fam, ImVec2 p, float w, float h, double t) {
-	const float em = ImGui::GetFontSize(), H = h * 0.74f, sw = h * 1.12f, sh = sw * 544 / 960;
-	const ImVec2 s0(p.x + w - sw, p.y + (h - sh) * 0.5f - em * 0.35f), s1(s0.x + sw, s0.y + sh);   /* the screen; its caption below */
-	const ImU32 idle = on ? ui::u32(ui::text, 0.92f) : ui::u32(ui::muted, 0.7f), lit = on ? ui::u32(ui::accent) : ui::u32(ui::text, 0.6f);
-	const float cy = (s0.y + s1.y) * 0.5f, step = H * 0.8f;   /* the icons' centre line, the screen's; their spacing (cells have margins) */
-	const double period = dev == DEV_PAD ? 3.6 : dev == DEV_KBM ? 3.0 : 2.0;
-	const float u = on ? (float)fmod(t, period) : dev == DEV_PAD ? 2.1f : dev == DEV_KBM ? 1.3f : 0.7f;   /* (at rest: the moment the touch lands) */
-	const bool rear = on && dev != DEV_TOUCH && ((long)(t / period) & 1);
-	dl->AddRectFilled(s0, s1, ui::u32(ui::bg, 0.85f), em * 0.25f);
-	dl->AddRect(s0, s1, on ? ui::u32(ui::text, 0.35f) : ui::u32(ui::muted, 0.3f), em * 0.25f, 0, 1.0f);
-	if (dev != DEV_TOUCH) {
-		const char *cap = rear ? "rear" : "front"; const float fs = em * 0.78f;
-		const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, cap);
-		dl->AddText(ImGui::GetFont(), fs, ImVec2((s0.x + s1.x - ts.x) * 0.5f, s1.y + em * 0.15f), ui::u32(ui::muted, on ? 1.0f : 0.7f), cap);
-	}
-	ImVec2 m(s0.x + sw * 0.62f, s0.y + sh * 0.45f); bool shown = false, pressed = false, cursor = false; float since = -1;   /* the marker; seconds since it pressed */
-	const float ex = s0.x - H * 0.3f;   /* where the icons end */
-	if (dev == DEV_KBM) {
-#ifdef __APPLE__
-		const int key = P_OPTION;
-#else
-		const int key = P_ALT;
-#endif
-		const bool held = u >= 0.35f && u < 2.5f, click = held && u >= 1.2f && u < 1.55f;
-		const ImVec2 kc(ex - step - H * 0.5f, cy + (held ? H * 0.03f : 0)), mc(ex - H * 0.5f, cy);
-		prompt(dl, held ? key : key + 1, kc, H, held ? lit : idle);
-		prompt(dl, P_MOUSE, mc, H, idle);
-		if (click) prompt(dl, rear ? P_MOUSE_RIGHT : P_MOUSE_LEFT, mc, H, lit);
-		if (held) { shown = true; const float k = ease((u - 0.35f) / 0.75f); m = ImVec2(s0.x + sw * (0.3f + 0.32f * k), s0.y + sh * (0.62f - 0.17f * k)); }
-		pressed = click; since = u >= 1.2f && held ? u - 1.2f : -1;
-	} else if (dev == DEV_PAD) {
-		const int base = P_PAD + fam * 7;
-		const bool held = u >= 0.3f && u < 3.0f, press = held && u >= 2.0f && u < 2.35f;
-		const float mv = u >= 0.7f && u < 1.7f ? sinf((u - 0.7f) * 3.14159f) : 0;   /* the stick pushed, up and to the right, and let go */
-		const ImVec2 bc(ex - 2 * step - H * 0.5f, cy + (held ? H * 0.03f : 0)), sc(ex - step - H * 0.5f + mv * H * 0.07f, cy - mv * H * 0.04f), ac(ex - H * 0.5f, cy);
-		prompt(dl, base + (rear ? (held ? PAD_R : PAD_R_UP) : (held ? PAD_L : PAD_L_UP)), bc, H, held ? lit : idle);
-		prompt(dl, base + PAD_STICK, sc, H, idle);
-		prompt(dl, base + (press ? PAD_A : PAD_A_UP), ac, press ? H * 0.92f : H, press ? lit : idle);
-		if (held) { shown = cursor = true; const float k = ease((u - 0.7f) / 1.0f); m = ImVec2(s0.x + sw * (0.5f + 0.14f * k), s0.y + sh * (0.5f - 0.08f * k)); }
-		pressed = press; since = held && u >= 2.0f ? u - 2.0f : -1;
-	} else {   /* a finger over the screen, coming down onto it */
-		const float down = u < 0.6f ? ease(u / 0.6f) : u < 0.95f ? 1 : 1 - ease((u - 0.95f) / 0.4f);
-		pressed = u >= 0.6f && u < 0.95f; shown = pressed; since = u >= 0.6f ? u - 0.6f : -1;
-		const float fh = H * 1.45f * (1.12f - 0.12f * down);   /* (the finger's icon is small in its cell; it shrinks as it comes down) */
-		prompt(dl, P_FINGER, ImVec2(m.x + fh * 0.02f, m.y + fh * 0.07f + (1 - down) * H * 0.18f), fh, idle);   /* (the fingertip sits at 0.48, 0.43 of the cell) */
-	}
-	const ImU32 mc = rear ? IM_COL32(255, 170, 60, 230) : IM_COL32(80, 200, 255, 230);
-	const float r = sh * (cursor ? 0.15f : 0.11f);
-	if (on && since >= 0 && since < 0.6f) dl->AddCircle(m, r * (1 + since * 3.0f), (mc & 0x00ffffff) | ((ImU32)(200 * (1 - since / 0.6f)) << 24), 0, 1.5f);   /* the touch's ripple */
-	if (shown) {
-		if (pressed) dl->AddCircleFilled(m, r, (mc & 0x00ffffff) | IM_COL32(0, 0, 0, 120));
-		dl->AddCircle(m, r, mc, 0, 1.6f);
-		if (cursor) { dl->AddLine(ImVec2(m.x - r * 1.5f, m.y), ImVec2(m.x + r * 1.5f, m.y), mc, 1.0f); dl->AddLine(ImVec2(m.x, m.y - r * 1.5f), ImVec2(m.x, m.y + r * 1.5f), mc, 1.0f); }
-	}
-}
-static void build_intro(void) {
-	const double t = g_intro_at >= 0 ? g_intro_at : ImGui::GetTime();
-	prompts_load();
-	if (g_has_window && (g_intro_dev < 0 || g_intro_done < 0)) g_intro_dev = window_kbm_active() ? DEV_KBM : DEV_PAD;   /* (the device last used, as play sees it; headless, the one asked for) */
-	if (g_intro_done < 0 && g_has_window) {   /* a real touch on either panel, through the in-game path: done (its input says which device) */
-		int keys[8], xs[8], ys[8];
-		for (int port = 0; port < 2 && g_intro_done < 0; port++) {
-			const int n = window_touch_contacts(port, keys, xs, ys, 8);
-			if (n > 0) { const int k = keys[0]; g_intro_dev = k == 1 ? DEV_KBM : k >= 20 ? DEV_TOUCH : (k >= 4 && k <= 6) ? (window_kbm_active() ? DEV_KBM : DEV_PAD) : DEV_PAD; g_intro_done = t; }
-		}
-	} else if (g_has_window && g_intro_done >= 0 && t - g_intro_done > 1.2) intro_end();   /* (a moment to see it worked, then the game) */
-	const char *pl, *pr, *pa; bool tp; int fam; pad_names(&pl, &pr, &pa, &tp, &fam);
-#ifdef __APPLE__
-	const char *alt = "Option";
-#else
-	const char *alt = "Alt";
-#endif
-	char kbm[200], padb[240];
-	snprintf(kbm, sizeof kbm, "Hold %s and click to touch the screen. Right-click instead to touch the rear pad.", alt);
-	snprintf(padb, sizeof padb, "Hold %s and steer the cursor with a stick, then press %s to touch. %s does the same on the rear pad.%s", pl, pa, pr, tp ? " The touchpad works too." : "");
-	const struct { const char *name, *how; } devs[3] = {{"Keyboard and mouse", kbm}, {"Controller", padb}, {"Touch screen", "Touch the picture, as you would the Vita's own screen."}};
-	const ImGuiViewport *vp = ImGui::GetMainViewport(); const float em = ImGui::GetFontSize();
-	ImGui::GetBackgroundDrawList()->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), ui::u32(ui::bg, 0.55f));   /* (the paused game, dimmed behind it) */
-	const float cw = fminf(vp->Size.x - 2 * em, 38 * em);
-	ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-	ImGui::SetNextWindowSizeConstraints(ImVec2(cw, 0), ImVec2(cw, vp->Size.y - 2 * em));
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em * 1.4f, em * 1.2f));
-	ImGui::Begin("##touchcard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);   /* (a click anywhere, the card too, is a touch) */
-	ui::heading(g_intro_done < 0 ? "Touching the screen" : "That's it", em * 1.35f);
-	ui::muted_wrapped("Vita games are played with the touch screen as well as buttons. Here's how to touch it:");
-	ImGui::Dummy(ImVec2(0, em * 0.2f));
-	const float dh = em * 3.8f, dw = dh * 3.3f;   /* each row's demonstration strip (intro_demo), at its right */
-	for (int d = 0; d < 3; d++) {
-		const bool on = d == g_intro_dev;
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, on ? ui::with_alpha(ui::accent, 0.13f) : ui::card);
-		ImGui::PushStyleColor(ImGuiCol_Border, on ? ui::with_alpha(ui::accent, 0.55f) : ui::border);
-		ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, em * 0.4f);
-		char id[16]; snprintf(id, sizeof id, "##dev%d", d);
-		ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders);
-		const ImVec2 at = ImGui::GetCursorScreenPos(); const float avail = ImGui::GetContentRegionAvail().x;
-		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail - dw - em);
-		ImGui::BeginGroup();
-		ImGui::PushStyleColor(ImGuiCol_Text, on ? ui::accent : ui::text); ImGui::TextUnformatted(devs[d].name); ImGui::PopStyleColor();
-		ImGui::PushStyleColor(ImGuiCol_Text, on ? ui::text : ui::muted); ImGui::TextWrapped("%s", devs[d].how); ImGui::PopStyleColor();
-		ImGui::EndGroup(); ImGui::PopTextWrapPos();
-		const float th = ImGui::GetItemRectSize().y;
-		if (th < dh) ImGui::Dummy(ImVec2(0, fmaxf(0, dh - th - ImGui::GetStyle().ItemSpacing.y)));
-		intro_demo(ImGui::GetWindowDrawList(), d, on, fam, ImVec2(at.x + avail - dw, at.y + (fmaxf(th, dh) - dh) * 0.5f), dw, dh, t);
-		ImGui::EndChild();
-		ImGui::PopStyleVar(); ImGui::PopStyleColor(2);
-	}
-	ImGui::Dummy(ImVec2(0, em * 0.2f));
-	if (g_intro_done < 0) { ImGui::PushStyleColor(ImGuiCol_Text, ui::accent); ImGui::TextUnformatted("Try it now to continue."); ImGui::PopStyleColor(); }
-	else ImGui::TextUnformatted("Back to the game.");
-	ui::muted_wrapped("Open the pause menu for all controls. Esc skips this.");
-	ImGui::End();
-	ImGui::PopStyleVar();
 }
 /* ---- the shader prep card and its corner line (this file's header) */
 static void fmt_count(char *out, size_t n, int v) {   /* 5837 -> "5,837" */
@@ -2005,13 +1840,6 @@ void overlay_render_forced(SDL_GPUDevice *device, SDL_GPUTexture *target, uint32
 	}
 	if (!strcmp(ui, "layout")) { for (int i = 0; i < 3; i++) forced_frame(device, target, w, h, i == 2, build_layout); return; }   /* (the layout card: RECOMP_GAME_NAME names the game) */
 	if (!strcmp(ui, "prep")) { g_prep_demo[0] = 1240; g_prep_demo[1] = 5837; g_prep_demo[2] = 372; for (int i = 0; i < 3; i++) forced_frame(device, target, w, h, i == 2, build_prep); g_prep_demo[0] = -1; return; }   /* (the shader prep card, example numbers) */
-	if (!strncmp(ui, "intro", 5)) {   /* "intro", "intro:pad", "intro:touch": the touch card with that device highlighted; "@<seconds>" after it, that moment of its loop */
-		const char *at = strchr(ui, '@');
-		g_intro_dev = !strncmp(ui, "intro:pad", 9) ? DEV_PAD : !strncmp(ui, "intro:touch", 11) ? DEV_TOUCH : DEV_KBM; g_intro_done = -1; g_intro_at = at ? atof(at + 1) : 0;
-		for (int i = 0; i < 3; i++) forced_frame(device, target, w, h, i == 2, build_intro);
-		g_intro_dev = -1; g_intro_at = -1;
-		return;
-	}
 	if (!strcmp(ui, "toast")) g_force_toast = true;
 	else { g_force_bar = true; if (strcmp(ui, "bar")) g_force_menu = ui; }
 	g_nosd = metrics_osd_lines(g_osd, 7); if (g_nosd) metrics_osd_stats(&g_ms); else g_ms.valid = 0;   /* the HUD too (RECOMP_OSD), in the same frame as the bar so it layers as it does live: under it */

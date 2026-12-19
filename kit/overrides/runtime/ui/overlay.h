@@ -117,8 +117,7 @@ int overlay_draws_hud(void);
  * entry of RECOMP_OVERLAY_DUMP_UI (window.c): NULL or "menu" the full menu (the default), "menu:<tab>"
  * the full menu on that page (Display, Performance, Game, Controls, Help); "bar" the menu bar slid
  * down; "Game", "View", "Controls" or "Help" the bar with that menu open; "toast" the first-launch
- * hint with the pull tab; "intro", "intro:pad" or "intro:touch" the touch card with that device
- * highlighted, and after it "@<seconds>" that moment of its demonstration's loop; "quit" the quit card; "layout" the layout card. */
+ * hint with the pull tab; "quit" the quit card; "layout" the layout card. */
 void overlay_render_forced(SDL_GPUDevice *device, SDL_GPUTexture *target, uint32_t w, uint32_t h, const char *ui);
 
 #ifdef __cplusplus

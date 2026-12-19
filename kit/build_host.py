@@ -74,12 +74,11 @@ def compile_all(jobs):
     imo = OBJ / "imgui"; imo.mkdir(parents=True, exist_ok=True)
     for f in PIPELINE.joinpath("imgui").glob("*.o"):
         if f.name != "overlay.o" and not (imo / f.name).exists(): shutil.copy2(f, imo / f.name)
-    ph = PIPELINE / "imgui" / "prompts_png.h"
     imgui = NATIV / "third_party" / "imgui"
     ov = RT / "ui" / "overlay.cpp"; o = imo / "overlay.o"
     if deps_newer(o, ov):
         work.append([CXX, "-c", "-O2", "-std=c++17", "-w", "-I", str(imgui), "-I", str(imgui / "backends")] + INCLUDES + SDLC
-                    + ["-D_FILE_OFFSET_BITS=64", "-include", str(RT / "platform" / "win32_compat.h"), "-I", str(ph.parent), str(ov), "-MMD", "-MF", str(o) + ".d", "-o", str(o)])
+                    + ["-D_FILE_OFFSET_BITS=64", "-include", str(RT / "platform" / "win32_compat.h"), str(ov), "-MMD", "-MF", str(o) + ".d", "-o", str(o)])
     (OBJ / "parts").mkdir(exist_ok=True)
     for src in [RATE / "game60.c", *sorted(RATE.glob("game60_part*.c"))]:
         o = OBJ / "parts" / (src.stem + ".o")
