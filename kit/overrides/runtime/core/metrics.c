@@ -435,8 +435,8 @@ static void maybe_tick(uint64_t now) {
 	rebuild_osd(metrics_osd_level());
 	maybe_dump_osd();
 
-	static int metrics_env = -1;   /* (the 120 FPS test build writes the line to the log by itself: RECOMP_METRICS=0 stops it) */
-	if (metrics_env < 0) { extern int display_grid_120(void); const char *e = getenv("RECOMP_METRICS"); metrics_env = e ? *e && *e != '0' : display_grid_120(); }
+	static int metrics_env = -1;   /* (a build with the 60/120 FPS switch writes the line to the log by itself: RECOMP_METRICS=0 stops it) */
+	if (metrics_env < 0) { extern int display_fps_switchable(void); const char *e = getenv("RECOMP_METRICS"); metrics_env = e ? *e && *e != '0' : display_fps_switchable(); }
 	if (metrics_env && (!last_report_us || now - last_report_us >= REPORT_US)) {
 		last_report_us = now;
 		fprintf(stderr, "    metrics: %.1f fps (frame %.1f/%.1f/%.1f ms avg/max/1%%low)  speed %.2fx  window %.1f fps  %s: %u scenes %u draws (%u gpu %u sw)  render %.1f ms present %.1f ms  cpu %.0f%% (%d threads)  audio %u ms queued (%u ports), %u underruns\n",

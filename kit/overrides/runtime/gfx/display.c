@@ -114,6 +114,7 @@ static uint64_t setbuf_guest_count(uint64_t n) {
  * on how fast the host loads, which a gate frame mustn't. */
 static uint64_t vidle, vb_active_edge, vb_idle_edge;
 static uint64_t vb_now(void), wall_edges(void);
+static void fps_switch(void);
 static int clock_idle(void) { static int v = -1; if (v < 0) { const char *e = getenv("RECOMP_CLOCK_IDLE"); v = e && *e == '1'; } return v; }
 enum { VB_IDLE_EDGES = 15 };   /* no vblank wait for this long (250 ms) is a load, not a slow frame (a VERIFY build's count window runs frames at a few fps) */
 static int overlay_paused(void);
@@ -220,6 +221,7 @@ static void h_set_frame_buf(Cpu *c) {
 	if (!overlay_paused()) hearts_cheats_frame();
 	metrics_game_frame();   /* once per presented game frame: frame-time stats, last frame's renderer/GPU-draw counts, the ~1 Hz RECOMP_METRICS line (metrics.c) */
 	frames++;
+	fps_switch();
 	static uint64_t hitch_prev; uint64_t hitch_now = raw_us(), hitch_dur = hitch_prev ? hitch_now - hitch_prev : 0; hitch_prev = hitch_now;
 	{ uint64_t e = vb_now(); __atomic_store_n(&frame_edges, e - vb_setbuf, __ATOMIC_RELAXED); vb_setbuf = e; }
 	{ uint64_t g = __atomic_load_n(&vblanks, __ATOMIC_RELAXED); __atomic_store_n(&frame_edges_g, g - vb_setbuf_g, __ATOMIC_RELAXED); vb_setbuf_g = g; }
@@ -266,7 +268,48 @@ static uint64_t vblank0;
 /* 16667 us, or 8333 when the game image carries the 120 FPS patch (kit/PCSE00429_120fps.txt): its present then waits for
  * one edge of a 120 Hz grid. The game's vblank count (sceDisplayGetVcount) stays at 60 a second */
 static uint64_t vb_period = 16667;
-int display_grid_120(void) { return RD16(0x8101209au) == 0x2004; }   /* (window.c) */
+/* 60 or 120 FPS, switched while the game runs: kit/dual_fps.py builds both versions of the functions the 120 patch
+ * changes into the program, which registers how to move guest memory from one to the other. Without that (a
+ * one-version build) the game image alone decides */
+int recomp_fps120;   /* which version of those functions runs */
+static void (*fps_apply)(int on);
+static int fps_wanted = -1;   /* asked for by the menu, taken by the game's next flip */
+static uint32_t vb_seq, vc_off;
+void display_fps_register(void (*apply)(int on)) { fps_apply = apply; }
+int display_fps_switchable(void) { return fps_apply != 0; }
+int display_grid_120(void) { return fps_apply ? recomp_fps120 : RD16(0x8101209au) == 0x2004; }   /* (window.c, metrics.c) */
+int display_fps_wanted(void) { int w = __atomic_load_n(&fps_wanted, __ATOMIC_RELAXED); return w >= 0 ? w : display_grid_120(); }
+void display_fps_request(int on) { __atomic_store_n(&fps_wanted, on != 0, __ATOMIC_RELAXED); }
+void display_fps_start(void) {   /* (main.c, the images loaded and nothing running yet) */
+	if (fps_apply && settings_int("fps_mode", 60) == 120) { fps_apply(1); recomp_fps120 = 1; }
+}
+/* the grid's start and period, read together: a switch changes both under other threads */
+static void vb_grid(uint64_t *origin, uint64_t *period) {
+	uint32_t s;
+	do {
+		s = __atomic_load_n(&vb_seq, __ATOMIC_SEQ_CST);
+		*origin = __atomic_load_n(&vblank0, __ATOMIC_SEQ_CST);
+		*period = __atomic_load_n(&vb_period, __ATOMIC_SEQ_CST);
+	} while ((s & 1) || s != __atomic_load_n(&vb_seq, __ATOMIC_SEQ_CST));
+}
+/* (the flipping thread) take the menu's choice: the code, the values the game holds, and the grid -- the edge count
+ * carries on from where it is, so waits in flight stay right, and so does the game's vblank count */
+static void fps_switch(void) {
+	int on = __atomic_load_n(&fps_wanted, __ATOMIC_RELAXED);
+	if (!fps_apply || on < 0 || on == recomp_fps120) return;
+	fps_apply(on);
+	__atomic_store_n(&recomp_fps120, on, __ATOMIC_SEQ_CST);
+	uint64_t origin = __atomic_load_n(&vblank0, __ATOMIC_SEQ_CST);
+	if (origin) {
+		uint64_t period = vb_period, next = on ? 8333 : 16667, edge = (now_us() - origin) / period;
+		vc_off += (uint32_t)(period < 10000 ? edge / 2 : edge) - (uint32_t)(next < 10000 ? edge / 2 : edge);
+		__atomic_add_fetch(&vb_seq, 1, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&vblank0, origin + edge * period - edge * next, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&vb_period, next, __ATOMIC_SEQ_CST);
+		__atomic_add_fetch(&vb_seq, 1, __ATOMIC_SEQ_CST);
+	}
+	fprintf(stderr, "    frame rate: %d FPS\n", on ? 120 : 60);
+}
 static uint64_t vblank_origin(void) {
 	uint64_t origin = __atomic_load_n(&vblank0, __ATOMIC_RELAXED);
 	if (origin) return origin;
@@ -277,8 +320,9 @@ static uint64_t vblank_origin(void) {
 	return origin;
 }
 static uint64_t wall_edges(void) {
-	uint64_t origin = vblank_origin();
-	return (now_us() - origin) / vb_period;
+	uint64_t origin, period;
+	vblank_origin(); vb_grid(&origin, &period);
+	return (now_us() - origin) / period;
 }
 /* RECOMP_UNPACED=1 (with RECOMP_CLOCK=fixed): a throughput benchmark. The grid is the fixed clock's own vblank count instead of
  * the wall's: a wait that counts vblanks moves the clock and returns, one that counts none (a polling pad thread) waits for
@@ -293,7 +337,7 @@ static int unpaced(void) {
 	return from >= 0 && frames >= (uint64_t)from;
 }
 static uint64_t vb_now(void) { return unpaced() ? vclock_edges() : wall_edges(); }
-static uint64_t edge_us(uint64_t e) { return vblank_origin() + e * vb_period; }
+static uint64_t edge_us(uint64_t e) { uint64_t origin, period; vblank_origin(); vb_grid(&origin, &period); return origin + e * period; }
 static void vb_sleep_cb(Cpu *c, uint64_t e) {
 	if (unpaced()) return;
 	uint64_t now, left, target = edge_us(e);
@@ -984,7 +1028,7 @@ static void h_get_vcount(Cpu *c) {
 	uint64_t e = vb_now();
 	if (e == vc_last && ++vc_same > 16) { vb_wait_until(e + 1, 1); e = vb_now(); vc_same = 0; }   /* (as sceDisplayWaitVblankStart: the fixed clock moves too) */
 	else if (e != vc_last) vc_same = 0;
-	vc_last = e; RET((uint32_t)(vb_period < 10000 ? e / 2 : e));
+	vc_last = e; RET((uint32_t)(vb_period < 10000 ? e / 2 : e) + vc_off);
 }
 static void h_set_gpo(Cpu *c) { RET(0); }   /* sceKernelSetGPO: the devkit's debug LEDs (WipEout sets them a million times): none here */
 static void h_refresh_rate(Cpu *c) { if (!A0) { RET(0x80290002u); return; } float hz = 59.94f; memcpy(G(A0), &hz, 4); RET(0); }   /* no pointer: SCE_DISPLAY_ERROR_INVALID_ADDR */

@@ -80,10 +80,10 @@ def main():
         run([K.NATIV / "pipeline" / "vitarecomp.py", "add", game] + (["--license", lic] if lic else []), cwd=K.NATIV)
     if not list(K.RECOMP.glob("obj_win*/game.o")): fail("the game was not built: see the messages above")
 
-    step(5, "Making the 60 FPS code")
+    step(5, "Making the 60 and 120 FPS code")
     run([K.KITDIR / "prepare_60fps.py"], cwd=K.KITDIR)
 
-    step(6, "Building TalesOfHeartsR.exe (60 FPS)")
+    step(6, "Building TalesOfHeartsR.exe (60 and 120 FPS)")
     run([K.KITDIR / "build_host.py"], cwd=K.KITDIR)
 
     step(7, "Putting the game together in the install folder")

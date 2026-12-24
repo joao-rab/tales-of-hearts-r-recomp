@@ -70,6 +70,7 @@ void display_set_paused(int on);
 int window_get_aspect(void); void window_set_aspect(int mode);
 int window_get_fullscreen(void); void window_set_fullscreen(int on);
 int window_vsync_mode(void);
+int display_fps_switchable(void); int display_fps_wanted(void); void display_fps_request(int on);
 int window_raw_look(void); void window_set_raw_look(int on);
 int window_controls_count(void);
 int window_gyro_present(void);
@@ -461,6 +462,11 @@ static void page_display(void) {
 			if (ImGui::SliderFloat("##ssaost", &st, 0.0f, 200.0f, "%.0f%%")) { settings_set_float("ssao_strength", st / 100.0f); settings_save(); }
 			ImGui::EndDisabled();
 		}
+	}
+	if (display_fps_switchable()) {
+		menu_row("Frame rate", "How often the game updates and draws, switched as you play. 120 is experimental: a monitor shows at most its own refresh rate.");
+		static const char *const names[2] = {"60 FPS##fpsm", "120 FPS##fpsm"}; int v = display_fps_wanted();
+		if (menu_segmented(names, 2, &v)) { display_fps_request(v); settings_set_int("fps_mode", v ? 120 : 60); settings_save(); }
 	}
 	menu_row("VSync", "Off: frames go out as they are ready; full screen may tear. Classic: frames wait in a queue for the monitor. No queue: the newest frame at each refresh of the monitor, without holding the game back.");
 	{	static const char *const names[3] = {"Off##vs", "Classic##vs", "No queue##vs"}; int v = window_vsync_mode();
