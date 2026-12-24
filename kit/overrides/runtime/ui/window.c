@@ -292,6 +292,26 @@ static void raw_look_toggle(void) {
 	overlay_toast_titled("Mouse aim", raw_look ? "Direct: the game turns as far as the mouse moves" : "Stick: the mouse drives the right stick", 3.0);
 }
 static int kb_find(SDL_Keycode k) { for (int i = 0; i < KB_N; i++) if (kb_binds[i].kc == k && k != SDLK_UNKNOWN) return i; return -1; }
+/* Restart in the pause menu: on Windows the game is opened directly, so it starts its own next copy (the log is closed
+ * first, so the new one can keep it as session.prev.log). Under a launcher, exit code 42 is left to it. */
+#ifdef _WIN32
+#include <process.h>
+#include <wchar.h>
+__declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void *, wchar_t *, unsigned long);
+static void hearts_relaunch(void) {
+	static wchar_t exe[2048], quoted[2052];
+	if (getenv("ATIV_LAUNCHER")) return;
+	const unsigned long n = GetModuleFileNameW(0, exe, 2048);
+	if (!n || n >= 2048) return;
+	swprintf(quoted, 2052, L"\"%ls\"", exe);
+	const wchar_t *const argv[2] = {quoted, 0};
+	fclose(stderr); fclose(stdout); _close(1); _close(2);
+	_wspawnv(_P_NOWAIT, exe, argv);
+}
+#else
+static void hearts_relaunch(void) {}
+#endif
+
 
 /* ---- aspect modes (the overlay's Display page, settings key "aspect"): how the Vita's 960x544
  * picture meets a window of any other shape. fit (today's default): letterbox, the whole picture
@@ -1626,7 +1646,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 			was_open = open;
 		}
 		if (overlay_wants_quit()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("window closed"); hearts_ach_shutdown(); gfx_gpu_quit(); _exit(0); }
-		if (overlay_wants_restart()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("restart (FPS mode)"); hearts_ach_shutdown(); gfx_gpu_quit(); fflush(stderr); _exit(42); }   /* (42: a launcher may start the game again in the mode now saved) */
+		if (overlay_wants_restart()) { extern void host_summary(const char *why); extern void gfx_gpu_quit(void); host_summary("restart"); hearts_ach_shutdown(); gfx_gpu_quit(); fflush(stderr); hearts_relaunch(); _exit(42); }   /* (42: a launcher may start the game again in the mode now saved) */
 		if (overlay_wants_capture()) { extern void gfxcap_request(void); gfxcap_request(); fprintf(stderr, "capture requested (overlay)\n"); }
 
 		if (!gpu) { SDL_Delay(1); continue; }
