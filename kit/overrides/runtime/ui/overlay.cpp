@@ -1034,6 +1034,14 @@ static void build_home(bool appearing) {
 	if (big_button("resume", tr("Resume"), bw, 1)) overlay_close();
 	if (big_button("settings", tr("Settings"), bw, 0)) g_view = VIEW_SETTINGS;
 	if (big_button("cheats", tr("Cheats"), bw, 0)) g_view = VIEW_CHEATS;
+	/* Restart: Windows only, and only when the game was opened by itself -- under a launcher the new copy would run
+	 * outside it (RecompLauncher waits for this process, not for the next one) */
+#ifdef _WIN32
+	const bool can_restart = !std::getenv("ATIV_LAUNCHER") && !std::getenv("RECOMPLAUNCHER_DATA");
+#else
+	const bool can_restart = false;
+#endif
+	if (can_restart)
 	{	static double armed = -1e9;   /* Restart loses unsaved progress: a second press within 4 s does it */
 		const bool sure = ImGui::GetTime() - armed < 4.0;
 		if (big_button("restart", tr(sure ? "Press again to restart" : "Restart"), bw, sure ? 2 : 0)) {

@@ -300,7 +300,7 @@ static int kb_find(SDL_Keycode k) { for (int i = 0; i < KB_N; i++) if (kb_binds[
 __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(void *, wchar_t *, unsigned long);
 static void hearts_relaunch(void) {
 	static wchar_t exe[2048], quoted[2052];
-	if (getenv("ATIV_LAUNCHER")) return;
+	if (getenv("ATIV_LAUNCHER") || getenv("RECOMPLAUNCHER_DATA")) return;
 	const unsigned long n = GetModuleFileNameW(0, exe, 2048);
 	if (!n || n >= 2048) return;
 	swprintf(quoted, 2052, L"\"%ls\"", exe);
