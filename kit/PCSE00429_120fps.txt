@@ -377,3 +377,18 @@
 # fast: repeat after 32 units instead of 16, then every 12 (from 20)
 0:0x16166 2020
 0:0x1616c 1420
+
+# Battle command windows count entries of the input history (a ring of 60, one per
+# update): presses buffered for 8 frames, two taps within 10 (the guard step), held for 8.
+# At 120 updates a second they lasted a quarter of the original time, so the dodge failed:
+# x4. input_window/input_held (in the unused sprite_lerp space) scale the window of
+# FUN_81114aac and FUN_811148ee (not 1, "this update"), and the held count of the latter
+0:0x9A0 012B04D95FEA83033C2B88BF3C232DE9F04114F17DB8
+0:0x9B8 012B04D95FEA83033C2B88BF3C23DDF800C05FFA8CFCBCF1010F08D94FEA8C0CBCF13C0F88BF4FF03C0CCDF800C02DE9F04113F182BF
+0:0x114AAC EBF678BF
+0:0x1148EE ECF663B8
+# the same windows written out: press-release-press loops (10), held loops (8)
+0:0x1152FA 282B
+0:0x115368 BEF1280F
+0:0x116090 202A
+0:0x1163A0 202B

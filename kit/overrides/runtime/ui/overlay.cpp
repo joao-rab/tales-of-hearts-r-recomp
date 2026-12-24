@@ -69,6 +69,7 @@ void display_set_paused(int on);
 /* window.c */
 int window_get_aspect(void); void window_set_aspect(int mode);
 int window_get_fullscreen(void); void window_set_fullscreen(int on);
+int window_vsync_mode(void);
 int window_raw_look(void); void window_set_raw_look(int on);
 int window_controls_count(void);
 int window_gyro_present(void);
@@ -460,6 +461,10 @@ static void page_display(void) {
 			if (ImGui::SliderFloat("##ssaost", &st, 0.0f, 200.0f, "%.0f%%")) { settings_set_float("ssao_strength", st / 100.0f); settings_save(); }
 			ImGui::EndDisabled();
 		}
+	}
+	menu_row("VSync", "Off: frames go out as they are ready; full screen may tear. Classic: frames wait in a queue for the monitor. No queue: the newest frame at each refresh of the monitor, without holding the game back.");
+	{	static const char *const names[3] = {"Off##vs", "Classic##vs", "No queue##vs"}; int v = window_vsync_mode();
+		if (menu_segmented(names, 3, &v)) { settings_set_int("vsync", v); settings_save(); }
 	}
 	menu_row("Fullscreen");
 	{ bool fs = window_get_fullscreen() != 0; if (menu_toggle("fs", &fs)) window_set_fullscreen(fs ? 1 : 0); }
