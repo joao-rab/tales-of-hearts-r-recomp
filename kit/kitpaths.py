@@ -23,7 +23,7 @@ BUILD = WORK / "build"
 RATE = BUILD / "rate"
 MERGED = BUILD / "merged"
 EXE = RECOMP / "TalesOfHeartsR.exe"
-PATCH60 = KITDIR / "PCSE00429_60fps.txt"
+PATCH60 = KITDIR / "PCSE00429_120fps.txt"
 ELF_SHA256 = "5c7a0c8148aa504aa31d19114c85a75edc79bd51f2e99b08e8c3176ab3d1f36b"   # the US 1.00 eboot.bin, decrypted
 MODULES = ("libc", "libgxm_es4", "libgpu_es4", "libfios2", "libsas", "libpgf")   # (pack.toml's MODULES, in its order)
 # what the program needs to play, built into it (runtime/core/main.c: RECOMP_BUILTIN_ENV, RECOMP_DEFAULT_ARGS): opened

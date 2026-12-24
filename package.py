@@ -28,7 +28,7 @@ for name in source:
         raise SystemExit("Unexpected private or generated file: " + name)
 common = {name: source[name] for name in ("recomplauncher.json", "achievements.json", "LICENSE", "README.md",
           "LINUX.md", "docs/images/setup.png", "kit/launcher.py", "kit/kitpaths.py",
-          "kit/setup_nativ.py", "kit/prepare_60fps.py", "kit/pack.toml", "kit/PCSE00429_60fps.txt")}
+          "kit/setup_nativ.py", "kit/prepare_60fps.py", "kit/pack.toml", "kit/PCSE00429_60fps.txt", "kit/PCSE00429_120fps.txt")}
 common.update((n, b) for n, b in source.items() if n.startswith("kit/overrides/"))
 
 

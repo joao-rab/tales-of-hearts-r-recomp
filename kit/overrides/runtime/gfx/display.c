@@ -263,10 +263,14 @@ static void h_set_frame_buf(Cpu *c) {
  * the next tick after now (restarting the period from "now" would add a whole period to every
  * late frame) */
 static uint64_t vblank0;
-static const uint64_t vb_period = 16667;
+/* 16667 us, or 8333 when the game image carries the 120 FPS patch (kit/PCSE00429_120fps.txt): its present then waits for
+ * one edge of a 120 Hz grid. The game's vblank count (sceDisplayGetVcount) stays at 60 a second */
+static uint64_t vb_period = 16667;
 static uint64_t vblank_origin(void) {
 	uint64_t origin = __atomic_load_n(&vblank0, __ATOMIC_RELAXED);
 	if (origin) return origin;
+	/* (movs r0, #4: the swap interval the 120 FPS patch gives present at 30 fps; the 60 FPS game has #2) */
+	if (RD16(0x8101209au) == 0x2004) vb_period = 8333;
 	uint64_t now = now_us();
 	if (__atomic_compare_exchange_n(&vblank0, &origin, now, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return now;
 	return origin;
@@ -979,7 +983,7 @@ static void h_get_vcount(Cpu *c) {
 	uint64_t e = vb_now();
 	if (e == vc_last && ++vc_same > 16) { vb_wait_until(e + 1, 1); e = vb_now(); vc_same = 0; }   /* (as sceDisplayWaitVblankStart: the fixed clock moves too) */
 	else if (e != vc_last) vc_same = 0;
-	vc_last = e; RET((uint32_t)e);
+	vc_last = e; RET((uint32_t)(vb_period < 10000 ? e / 2 : e));
 }
 static void h_set_gpo(Cpu *c) { RET(0); }   /* sceKernelSetGPO: the devkit's debug LEDs (WipEout sets them a million times): none here */
 static void h_refresh_rate(Cpu *c) { if (!A0) { RET(0x80290002u); return; } float hz = 59.94f; memcpy(G(A0), &hz, 4); RET(0); }   /* no pointer: SCE_DISPLAY_ERROR_INVALID_ADDR */
