@@ -1153,8 +1153,11 @@ void window_run(void *(*fn)(void *), void *arg) {
 		 * gfx_gpu.c fetch_blit) */
 		SDL_GPUPresentMode pm = pe ? (!strcmp(pe, "immediate") ? SDL_GPU_PRESENTMODE_IMMEDIATE : !strcmp(pe, "mailbox") ? SDL_GPU_PRESENTMODE_MAILBOX : SDL_GPU_PRESENTMODE_VSYNC)
 		                           : dv && !strcmp(dv, "vulkan") ? SDL_GPU_PRESENTMODE_MAILBOX : SDL_GPU_PRESENTMODE_VSYNC;
+		/* 120 FPS build without mailbox (AMD on Windows): vsync's wait held the game at 90 FPS, so don't wait for it */
+		{ extern int display_grid_120(void); if (!pe && display_grid_120() && dv && !strcmp(dv, "vulkan") && !SDL_WindowSupportsGPUPresentMode(gpu, win, pm)) pm = SDL_GPU_PRESENTMODE_IMMEDIATE; }
 		if (pm != SDL_GPU_PRESENTMODE_VSYNC && SDL_WindowSupportsGPUPresentMode(gpu, win, pm) && SDL_SetGPUSwapchainParameters(gpu, win, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, pm)) { self_paced = 1; base_pm = pm; }
 		fprintf(stderr, "    window: present mode %s\n", !self_paced ? "vsync" : pm == SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "immediate");
+		{ const SDL_DisplayMode *dm = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win)); fprintf(stderr, "    window: display refresh %.2f Hz\n", dm ? dm->refresh_rate : 0.0f); }
 	}
 	/* frames the swapchain may have queued for presentation (SDL's default 2): each one is a refresh
 	 * between a game's flip and the screen. 1 here -- with the frame picked after the drawable wait

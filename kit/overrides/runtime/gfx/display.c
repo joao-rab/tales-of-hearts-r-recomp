@@ -266,6 +266,7 @@ static uint64_t vblank0;
 /* 16667 us, or 8333 when the game image carries the 120 FPS patch (kit/PCSE00429_120fps.txt): its present then waits for
  * one edge of a 120 Hz grid. The game's vblank count (sceDisplayGetVcount) stays at 60 a second */
 static uint64_t vb_period = 16667;
+int display_grid_120(void) { return RD16(0x8101209au) == 0x2004; }   /* (window.c) */
 static uint64_t vblank_origin(void) {
 	uint64_t origin = __atomic_load_n(&vblank0, __ATOMIC_RELAXED);
 	if (origin) return origin;
