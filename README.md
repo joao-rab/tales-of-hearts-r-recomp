@@ -193,7 +193,7 @@ The Windows installer uses [pack.toml](kit/pack.toml) and the `libc`, `libgxm_es
 
 ## Packaging a release
 
-Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. From the Git checkout, build the Windows program first, then run `python package.py vX.Y.Z` with your release tag. The **Linux AppImage** GitHub Actions workflow builds the installer for version tags and uploads it as an artifact. Download that AppImage to attach to the release together with the Linux tarball, Windows ZIP and combined source ZIP from `dist/`. To build the AppImage locally on Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
+Set the version in `kit/overrides/runtime/core/hearts_version.h` before building. The setup and pause menu show this version. The **Release packages** GitHub Actions workflow builds the Windows setup and the Linux AppImage for version tags, and uploads the Windows ZIP and the AppImage as artifacts. To build the other packages, build the Windows program from the Git checkout, then run `python package.py vX.Y.Z` with your release tag. Attach the two artifacts to the release together with the Linux tarball and combined source ZIP from `dist/`. To build the AppImage locally on Linux, run `python3 package.py vX.Y.Z --linux-only --appimage` with `appimagetool` installed. Run `python -B tests/test_launcher.py` for the synthetic preparation tests.
 
 ## Credits
 
